@@ -4,8 +4,12 @@ The full request lifecycle:
 
     1. ``rate_limit`` dependency authenticates and consumes one token.
     2. Validate the request body.
-    3. Run hybrid retrieval (BM25 + dense + RRF + rerank).
-    4. Stream synthesis events (token / citation / done) over SSE.
+    3. Look up the semantic answer cache (Phase 9.6). On a hit, replay
+       the cached answer as a synthetic SSE stream and skip retrieval /
+       synthesis entirely.
+    4. On a miss, run hybrid retrieval (BM25 + dense + RRF + rerank),
+       stream synthesis events (token / citation / done) over SSE, and
+       write the cleaned answer back to the cache.
 
 Errors raised mid-stream are mapped to a final ``error`` SSE frame so the
 client can render a friendly message without dropping the connection.
@@ -13,6 +17,7 @@ client can render a friendly message without dropping the connection.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Annotated
 
@@ -22,14 +27,24 @@ from sse_starlette.sse import EventSourceResponse
 
 from src.api.rate_limit import rate_limit
 from src.api.sse import error_event, synth_event_to_sse
+from src.cache import semantic_answer as answer_cache
+from src.cache.semantic_answer import CachedAnswer, CachedCitation
 from src.retrieval.pipeline import hybrid_retrieve
-from src.synthesis.stream import stream_answer
+from src.synthesis.stream import (
+    CitationEvent,
+    DoneEvent,
+    SynthEvent,
+    TokenEvent,
+    stream_answer,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
+
+_CACHED_TOKEN_CHUNK = 32
 
 
 class ChatRequest(BaseModel):
@@ -38,6 +53,46 @@ class ChatRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000)
     top_k: int = Field(5, ge=1, le=20)
     rerank: bool = True
+
+
+def _citations_from_done(event: DoneEvent) -> list[CachedCitation]:
+    return [
+        CachedCitation(
+            index=c.index,
+            chunk_id=c.chunk_id,
+            source_id=c.source_id,
+            title=c.title,
+        )
+        for c in event.citations
+    ]
+
+
+async def _replay_cached(entry: CachedAnswer) -> AsyncIterator[SynthEvent]:
+    """Stream a cached answer as if it were freshly synthesised."""
+    text = entry.answer
+    if not text:
+        text = ""
+    for i in range(0, len(text), _CACHED_TOKEN_CHUNK):
+        yield TokenEvent(text=text[i : i + _CACHED_TOKEN_CHUNK])
+        await asyncio.sleep(0)
+
+    citation_events = [
+        CitationEvent(
+            index=c.index,
+            chunk_id=c.chunk_id,
+            source_id=c.source_id,
+            title=c.title,
+        )
+        for c in entry.citations
+    ]
+    for evt in citation_events:
+        yield evt
+
+    yield DoneEvent(
+        answer=text,
+        citations=tuple(citation_events),
+        timings_ms={"cache_similarity": entry.similarity},
+    )
 
 
 @router.post(
@@ -54,13 +109,28 @@ async def chat(
 
     async def event_stream() -> AsyncIterator[dict[str, str]]:
         try:
+            cached = await answer_cache.lookup(req.query)
+            if cached is not None:
+                async for event in _replay_cached(cached):
+                    yield synth_event_to_sse(event)
+                return
+
             result = await hybrid_retrieve(
                 req.query,
                 top_k=req.top_k,
                 rerank=req.rerank,
             )
+            done_event: DoneEvent | None = None
             async for event in stream_answer(req.query, list(result.chunks)):
                 yield synth_event_to_sse(event)
+                if isinstance(event, DoneEvent):
+                    done_event = event
+            if done_event is not None and done_event.answer.strip():
+                await answer_cache.store(
+                    req.query,
+                    done_event.answer,
+                    _citations_from_done(done_event),
+                )
         except Exception as exc:
             log.exception("chat stream failed")
             yield error_event(f"{type(exc).__name__}: {exc}")

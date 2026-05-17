@@ -36,6 +36,7 @@ def _force_fakes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("USE_FAKE_RERANKER", "true")
     monkeypatch.setenv("USE_FAKE_REWRITER", "true")
     monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "60")
+    monkeypatch.setenv("ANSWER_CACHE_ENABLED", "false")
     get_settings.cache_clear()
     reset_rate_limiter()
 

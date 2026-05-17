@@ -138,29 +138,39 @@
   long-lived resources with an HTTP client should use `httpx.AsyncClient`
   not `fastapi.TestClient`.
 
-- **One source of citation truth**: `prompt.py` produces the *only* numbered
-  citation map (1..N over the retrieved chunks). Every downstream stage
-  (stream, citation events, done payload) refers to those indices. The model
-  never sees chunk_ids, ranks, or scores — only the title + source_id + body
-  text — so it cannot leak internals and cannot invent a "magic" index that
-  happens to match a uuid.
-- **`SynthEvent` discriminated union**: tokens stream as `TokenEvent`,
-  validated citations follow as `CitationEvent`, terminal `DoneEvent` carries
-  the cleaned answer and stage timings. Mapping cleanly to SSE later (in
-  Phase 9.5) is `event: token / data: {text: …}` etc — no SSE shape leaks
-  into the synthesizer itself.
-- **Hallucinated-citation defence as a regex, not a prompt**: the prompt
-  asks the model to behave, `strip_invalid_citations` enforces it. Groups
-  like `[1, 7, 2]` with valid `{1, 2}` reduce to `[1, 2]`; entirely-invalid
-  groups (`[7]`) are removed along with their adjacent whitespace so the
-  surrounding prose stays readable. Sentinel-based replacement
-  (`\x00DROP\x00`) makes the whitespace cleanup a single deterministic pass.
-- **Cite-only-what-you-used**: `used_citations(text, citation_map)` walks
-  the cleaned answer and returns Citations only for indices that actually
-  appear, sorted + de-duped. Sources retrieved but never referenced in the
-  text are dropped from the rendered citation footer — keeps the UI honest.
-- **Deterministic fake synthesizer**: `USE_FAKE_SYNTHESIZER=true` (or no
-  Anthropic key) substitutes an in-process generator that echoes the first
-  sentence of each chunk with a `[i]` marker and streams it in 8-char
-  chunks. This is what makes the integration test (and CI) cover
-  retrieve → synth → cite end-to-end without ever calling Anthropic.
+## Phase 9.6 — Semantic answer cache
+
+- **Embed-then-scan, not vector-DB-as-cache**: with a portfolio-scale
+  corpus the cache holds tens of entries at most, so the lookup is a
+  plain `SCAN MATCH rag:answer-cache:*` followed by an in-process cosine
+  comparison against each stored embedding. No HNSW, no Redis search
+  module, no extra index to keep in sync — and the same answer vector
+  bytes (`float32` base64) round-trip without precision loss.
+- **Reuse the corpus embedder**: `build_cache()` calls `build_embedder()`,
+  so cache hits use whichever provider produced the corpus embeddings.
+  This means switching embedding models implicitly invalidates the cache
+  (vectors aren't comparable across models) — exactly the behaviour you
+  want, with zero version-tagging code.
+- **Decoded payloads must always re-normalise**: the L2-norm of a stored
+  vector may drift by ~1e-7 after a base64 round-trip. Re-normalising on
+  the read path makes the dot-product an honest cosine and keeps the
+  `>= threshold` check stable.
+- **Replay a cached answer as a synthetic stream**: instead of inventing
+  a new "cache" SSE event, the route slices the cached answer into 32-char
+  `TokenEvent`s and re-emits the stored `CitationEvent`s + a `DoneEvent`
+  carrying `timings_ms.cache_similarity`. Clients see the exact same
+  shape on hit vs. miss; only the timings betray the difference. Means
+  the Streamlit frontend (Phase 9.8) does not need a separate code path.
+- **Fail-open on cache errors**: `lookup()` and `store()` wrap every
+  Redis interaction in `try / except` and log + fall through to "miss"
+  on failure. A cache outage must never take the `/chat` endpoint down —
+  the cache is an optimisation, not a hard dependency.
+- **The Redis singleton is loop-bound**: `redis.asyncio.Redis` ties its
+  connection pool to whichever event loop first awaited it. pytest-asyncio
+  spins a fresh loop per test, so the second integration test that hit
+  the cache crashed with `Event loop is closed` mid-`SCAN`. Fix:
+  `_force_fakes` resets `src.storage.redis_client._redis = None` before
+  each test, and the cache-clearing fixture drops the singleton at the
+  end *without* awaiting `aclose()` (the loop is already on its way out).
+  Same hazard applies to any module-level async client — pool it
+  per-test or reset before each test.

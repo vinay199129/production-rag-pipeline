@@ -182,6 +182,26 @@ requests return `429` with a `Retry-After` header. Errors mid-stream are
 delivered as a terminal `error` SSE frame so the client never sees a half-
 finished payload.
 
+### Semantic answer cache
+
+Repeated and *near-paraphrased* queries are served from Redis instead of
+re-running retrieval and synthesis. On each `/chat` request the route:
+
+1. Embeds the query with the same embedder used at ingest time.
+2. Scans Redis for cached answers and computes cosine similarity against
+   each stored query embedding.
+3. If the best match is at or above `ANSWER_CACHE_SIMILARITY_THRESHOLD`
+   (default `0.95`) the cached answer is replayed as a synthetic SSE
+   stream — same `token` / `citation` / `done` shape, but the `done`
+   event includes `timings_ms.cache_similarity` so observers can tell.
+4. Otherwise the pipeline runs normally and the cleaned answer is stored
+   back to Redis under a UUID key with TTL `ANSWER_CACHE_TTL_SECONDS`
+   (default 24h).
+
+Toggle the cache off with `ANSWER_CACHE_ENABLED=false`. Hit/miss/store
+counters are exposed in-process via `src.cache.get_cache_stats()` and
+will be wired to Langfuse in Phase 9.7.
+
 ---
 
 ## Local development
@@ -232,7 +252,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.3  | ✅ done | Hybrid retrieval + reranking |
 | 9.4  | ✅ done | Streaming synthesis with citations |
 | 9.5  | ✅ done | FastAPI `/chat` SSE endpoint + auth + rate limit |
-| 9.6  | ⬜ | Semantic answer cache |
+| 9.6  | ✅ done | Semantic answer cache |
 | 9.7  | ⬜ | Langfuse instrumentation + RAGAS scorer |
 | 9.8  | ⬜ | Streamlit frontend |
 | 9.9  | ⬜ | Eval suite (golden + synthetic) |

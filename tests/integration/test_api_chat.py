@@ -88,8 +88,16 @@ def _force_fakes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("USE_FAKE_RERANKER", "true")
     monkeypatch.setenv("USE_FAKE_SYNTHESIZER", "true")
     monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "60")
+    # Disable the answer cache: this test is about the /chat path itself.
+    # The dedicated test_cache_chat.py covers the cache layer.
+    monkeypatch.setenv("ANSWER_CACHE_ENABLED", "false")
     get_settings.cache_clear()
     reset_rate_limiter()
+    # The Redis singleton is bound to whichever event loop first awaited it.
+    # Reset it so this test creates its own client in pytest-asyncio's loop.
+    import src.storage.redis_client as rc
+
+    rc._redis = None
 
 
 @pytest.fixture
