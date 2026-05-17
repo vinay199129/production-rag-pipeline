@@ -248,6 +248,48 @@ short-circuits to no-ops on import.
 
 ---
 
+## Frontend (Streamlit)
+
+A thin Streamlit chat UI lives in [`frontend/`](frontend/) and consumes
+the FastAPI `/chat` SSE stream end-to-end — no business logic
+client-side, all retrieval and synthesis happens server-side.
+
+```bash
+# Start the API first (uvicorn or docker compose), then:
+API_BASE_URL=http://localhost:8000 \
+API_KEY=dev-key \
+uv run streamlit run frontend/streamlit_app.py
+```
+
+The app contains:
+
+* **Sidebar.** Corpus snapshot (`documents_total`, `chunks_total`, last
+  ingested timestamp + corpus name) plus answer-cache counters
+  (hits / misses / stores and hit rate). Refresh button.
+* **Chat panel.** Tokens stream via `st.write_stream` over the SSE
+  `token` events; citations are collected into a per-message
+  expander, and the final `done` frame's `timings_ms` are surfaced
+  alongside.
+* **Regenerate.** Re-runs the last query (handy for comparing answers
+  against the live cache).
+* **Knobs.** `top_k` slider (1–20) and a rerank toggle, both passed
+  through to `/chat`.
+
+Configuration is read from environment variables (or Streamlit
+`secrets.toml` in deployed environments):
+
+| Env var          | Default                | Purpose                          |
+|------------------|------------------------|----------------------------------|
+| `API_BASE_URL`   | `http://localhost:8000`| FastAPI host                     |
+| `API_KEY`        | (unset)                | Sent as `X-API-Key` if present   |
+
+`GET /stats` is intentionally **unauthenticated and fail-open** — the
+sidebar can render even when Postgres is briefly unreachable (counts
+degrade to zero, the cache snapshot still comes through from
+in-process memory).
+
+---
+
 ## Local development
 
 ```bash
@@ -298,7 +340,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.5  | ✅ done | FastAPI `/chat` SSE endpoint + auth + rate limit |
 | 9.6  | ✅ done | Semantic answer cache |
 | 9.7  | ✅ done | Langfuse instrumentation + RAGAS scorer |
-| 9.8  | ⬜ | Streamlit frontend |
+| 9.8  | ✅ done | Streamlit frontend |
 | 9.9  | ⬜ | Eval suite (golden + synthetic) |
 | 9.10 | ⬜ | CI/CD with eval-regression gate |
 | 9.11 | ⬜ | Fly.io deploy |

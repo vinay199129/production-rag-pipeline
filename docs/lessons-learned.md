@@ -233,3 +233,53 @@
   required), and the RAGAS scorer treats every field as optional in
   `_trace_to_sample` so a schema drift degrades to "skip this
   trace" rather than a crash.
+
+## Phase 9.8 - Streamlit frontend
+
+- **Separate the SSE parser from the HTTP client.** `frontend/sse.py`
+  is a pure-Python generator that turns `Iterable[bytes]` (or
+  `Iterable[str]`) into `(event_name, payload)` tuples - no
+  httpx, no Streamlit, no async. That makes it trivial to unit-test
+  with hand-crafted byte streams sliced at awkward boundaries, and it
+  means the same parser can power a future React/HTMX client without
+  rewriting the framing logic.
+- **Buffer SSE across chunk boundaries.** A naive parser that splits
+  each `httpx` chunk on newlines and dispatches immediately drops
+  half of every event because servers love to flush mid-line. The
+  fix is a single rolling buffer plus state (current event_name +
+  accumulated data lines); only blank lines trigger dispatch. The
+  unit test that slices a 100-byte body into 7-byte chunks would have
+  caught this in production the hard way.
+- **Streamlit `st.write_stream` takes a generator of strings.** The
+  trick is that the generator's side effects (mutating
+  `st.session_state`) run inline, so capturing the final `done`
+  frame's answer / citations / timings just requires writing them
+  into session state from inside the adapter and reading them back
+  after `write_stream` returns. No callbacks, no globals.
+- **Frontend stats endpoint must be fail-open.** `GET /stats`
+  catches every database exception and degrades to zero counts +
+  in-process cache snapshot. A status panel that 503s during a brief
+  Postgres blip is worse than one that shows stale zeros - the panel
+  exists *because* operators want to know if something is wrong, and
+  the way they look is the page itself, which has to load.
+- **Streamlit + `from __future__ import annotations` interaction.**
+  Pydantic `BaseModel` (used by the `/stats` response) resolves
+  annotations via `get_type_hints` at class-creation time, which
+  needs the symbols importable at runtime. Moving
+  `from datetime import datetime` into a `TYPE_CHECKING` block
+  breaks the schema with `NameError`. Keep runtime imports for
+  Pydantic-touched types; only `collections.abc.Iterator` /
+  `Iterable` (consumed only by mypy) can safely live in the
+  type-checking branch.
+- **Frozen dataclasses can't take `httpx.Timeout` as a class-level
+  default**: `ValueError: mutable default ... is not allowed: use
+  default_factory`. Fix with `field(default_factory=...)` - one
+  more reason to always reach for `field()` when a default isn't
+  `None` / a tuple / a primitive.
+- **Decoupling the regenerate button from the input box** is what
+  finally made the UX feel right. A regenerate button that pushes a
+  new user message would double the chat history; instead, we keep
+  `last_query` in `st.session_state` and rerun it as if the user
+  retyped it - same code path, no duplicate history. The button is
+  disabled until the first query is sent, so the UI never offers a
+  meaningless action.
