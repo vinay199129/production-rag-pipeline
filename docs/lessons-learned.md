@@ -283,3 +283,60 @@
   retyped it - same code path, no duplicate history. The button is
   disabled until the first query is sent, so the UI never offers a
   meaningless action.
+
+## Phase 9.9 - Evaluation suite
+
+- **Drive the API through ASGI, not over the network.** The eval
+  runner uses `httpx.ASGITransport` to call `/chat` in-process.
+  That cuts a uvicorn process out of CI, keeps the FastAPI lifespan
+  semantics intact, and lets the same code path run under
+  `pytest-asyncio` as a regular test. The runner is also faster
+  because there is no TCP handshake / event-loop bridge per request.
+- **Snapshot files are PR artefacts, not blobs.** Every eval result
+  is written as pretty-printed JSON (`indent=2`) sorted in a stable
+  order. Reviewers can read the diff in a PR comment and ask "why did
+  q014 go from 0.82 to 0.61?" without having to download an artefact.
+  Per-result `latency_ms` is rounded to 0.01 and scores to 0.0001 to
+  keep diffs focused on signal rather than noise.
+- **Two scorers, one interface.** `FakeFaithfulnessScorer` and
+  `RagasFaithfulnessScorer` share the same async `score(samples)`
+  Protocol from Phase 9.7. The eval runner picks the fake when
+  `USE_FAKE_RAGAS=true` or no LLM key is set, falls through to
+  RAGAS otherwise, and *both backends* return `faithfulness`
+  + `answer_relevancy` keys so the snapshot shape is identical
+  across environments. The CI regression check does not need to
+  know which scorer ran.
+- **Regression check has to handle new metrics.** When the team adds
+  a new RAGAS metric, it should appear in candidate snapshots before
+  it appears in baselines. The check treats `baseline = 0.0` for
+  any metric missing on the baseline side, so a positive value on
+  candidate is logged as an improvement, not a regression. The
+  *reverse* case (metric on baseline missing on candidate) is a hard
+  error - silently dropping a metric must not pass.
+- **Latency regressions are relative, never absolute.** A 50 ms p95
+  growth is huge if the baseline was 100 ms, trivial if it was 5000
+  ms. We gate on relative growth (`delta / baseline`) with a 20%
+  default. We also guard against zero baselines (no data) so a
+  fresh dataset cannot trigger a false latency regression.
+- **B008 and PLC0415 are the Typer / lazy-import tax.** Typer CLIs
+  define defaults with `typer.Option(...)` in function signatures
+  (B008) and the eval runner / synthetic generator both defer heavy
+  imports (PLC0415). Both warnings are intentional in this directory,
+  so `evals/**/*.py` gets a per-file ignore list of
+  `["PLR2004", "B008", "PLC0415", "TC003", "SIM105"]`.
+  Same pattern already used by `src/ingestion/pipeline.py` and
+  `src/observability/ragas_scorer.py`.
+- **Hand-curated > synthetic for portfolio gating.** The golden set
+  is 20 questions covering retrieval, generation, observability, and
+  evaluation themes. RAGAS-generated synthetic tests are useful for
+  coverage but they grade themselves, so a tiny hand-curated set
+  with known-good reference contexts is what catches *real* model
+  regressions reliably. Synthetic generation lives behind a separate
+  CLI (`generate_synthetic.py`) and is not run in CI - it's a
+  developer convenience.
+- **ASCII over fancy Unicode in CLI output.** The first version of
+  `regression_check.py` used `->` / arrows / dots in the verdict
+  table. On Windows + `cp1252` consoles the unicode arrows crashed
+  with `UnicodeEncodeError` mid-print. Plain ASCII (`->`, `^`,
+  `v`, `=`) renders identically everywhere, and CI logs don't
+  benefit from typographic flair. Keep the wire format boring.

@@ -290,6 +290,55 @@ in-process memory).
 
 ---
 
+## Evaluation suite
+
+The eval suite lives in [`evals/`](evals/) and gates every PR via
+the regression check in CI (Phase 9.10).
+
+* **`evals/golden_set.jsonl`** — 20 hand-curated Q&A pairs covering
+  attention, retrieval, evaluation, and observability themes.
+* **`evals/synthetic_set.jsonl`** — seed synthetic set (5 rows). The
+  `evals/generate_synthetic.py` CLI builds larger sets from the
+  ingested corpus (fake template-based by default, RAGAS
+  `TestsetGenerator` seam exposed for production use).
+* **`evals/run_eval.py`** — drives every question through `/chat` via
+  in-process ASGI, captures answer + citations + wall-clock latency,
+  then scores each result with either the deterministic
+  `FakeFaithfulnessScorer` (CI) or the real `RagasFaithfulnessScorer`
+  (production). Writes a pretty-printed `eval-snapshot.json` for
+  clean PR diffs.
+* **`evals/regression_check.py`** — compares two snapshots. Exits 1
+  if any quality metric drops by more than `--threshold` (default
+  `0.05`) or if p50/p95 latency grows by more than
+  `--latency-threshold` (default `0.20`, i.e. 20%). Prints a
+  human-readable diff table.
+
+```bash
+# Bring up services + ingest a small subset:
+docker compose up -d postgres redis
+uv run python -m src.ingestion.pipeline ingest --max 5
+
+# Run the eval (fake scorer = no LLM keys needed):
+USE_FAKE_RAGAS=true \
+uv run python -m evals.run_eval \
+    --dataset evals/golden_set.jsonl \
+    --out evals/eval-snapshot.json \
+    --fake-scorer
+
+# Compare against a baseline (e.g. from `main`):
+uv run python -m evals.regression_check \
+    --baseline baseline-snapshot.json \
+    --candidate evals/eval-snapshot.json
+```
+
+Per-question results carry `latency_ms`, `citations`, and the
+metric scores; aggregates carry means + p50/p95 latency + error
+count. Anything in the `means` map is automatically gated by the
+regression check — adding a new RAGAS metric to the scorer is a
+one-line change that the regression check picks up for free.
+
+---
+
 ## Local development
 
 ```bash
@@ -341,7 +390,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.6  | ✅ done | Semantic answer cache |
 | 9.7  | ✅ done | Langfuse instrumentation + RAGAS scorer |
 | 9.8  | ✅ done | Streamlit frontend |
-| 9.9  | ⬜ | Eval suite (golden + synthetic) |
+| 9.9  | ✅ done | Eval suite (golden + synthetic) |
 | 9.10 | ⬜ | CI/CD with eval-regression gate |
 | 9.11 | ⬜ | Fly.io deploy |
 | 9.12 | ⬜ | README polish + lessons learned |
