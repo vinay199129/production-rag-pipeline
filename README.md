@@ -1,0 +1,128 @@
+# production-rag-pipeline
+
+> Production hybrid RAG over ~500 arxiv-cs.CL papers, with contextual chunking, hybrid retrieval, reranking, streaming citations, self-hosted observability, and **eval-regression blocking CI**.
+
+[![ci](https://github.com/vbhadauria/production-rag-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/vbhadauria/production-rag-pipeline/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.12-blue.svg)
+![license](https://img.shields.io/badge/license-MIT-green.svg)
+
+---
+
+## Why this repo
+
+- **Real eval regression in CI** — PRs fail if faithfulness drops > 5%.
+- **Self-hosted Langfuse** — full trace + score visibility, no vendor lock-in.
+- **Hybrid retrieval + reranking** — BM25 + dense (pgvector) fused via RRF, then Cohere Rerank.
+- **Postgres-only storage** — `pgvector` + `tsvector`; no separate vector DB.
+- **Streaming with citation post-processing** — hallucinated citations are stripped server-side.
+- **One-command local boot** — `docker compose up` brings up the full stack.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[Streamlit chat UI] -- SSE --> API[FastAPI]
+    API --> QR[Query rewriter<br/>HyDE + decomposition]
+    QR --> H[Hybrid retrieve<br/>BM25 + dense → RRF]
+    H --> R[Cohere Rerank 3.5]
+    R --> S[Streaming synthesis<br/>+ citation post-fx]
+    H <--> PG[(Postgres<br/>pgvector + tsvector)]
+    API <--> RD[(Redis<br/>semantic answer cache)]
+    API -. trace .-> LF[(Langfuse self-hosted)]
+    LF <-. score .- RAGAS[RAGAS background scorer]
+```
+
+A detailed write-up lives in [`docs/architecture.md`](docs/architecture.md).
+
+---
+
+## Quickstart (local, ~5 min)
+
+> Requires Docker + Docker Compose. Python only needed for local development outside containers.
+
+```bash
+git clone https://github.com/vbhadauria/production-rag-pipeline
+cd production-rag-pipeline
+cp .env.example .env                      # fill in API keys (Anthropic, Voyage, Cohere)
+docker compose up --build                 # api, postgres, redis, langfuse
+# Open http://localhost:8000/docs         # FastAPI Swagger
+# Open http://localhost:3000              # Langfuse (self-hosted)
+```
+
+Phase 9.2+ will add a `make seed` / `rag-ingest` command that downloads + ingests
+the arxiv-cs.CL corpus. For now the bootstrap stack only exposes `/health`.
+
+---
+
+## Local development
+
+```bash
+uv sync --all-extras --dev      # installs runtime + dev deps
+uv run ruff check .             # lint
+uv run mypy src                 # types (strict)
+uv run pytest                   # tests
+uv run uvicorn src.api.main:app --reload   # run API outside docker
+```
+
+Pre-commit hooks (ruff, mypy, commitlint) install via:
+
+```bash
+uv run pre-commit install --install-hooks
+```
+
+---
+
+## Repo layout
+
+```
+src/
+  api/             # FastAPI app + routes
+  retrieval/       # BM25, pgvector, RRF fusion, Cohere rerank
+  ingestion/       # arxiv download → parse → contextual chunk → embed
+  synthesis/       # prompt, streaming, citation post-processing
+  cache/           # semantic answer cache (Redis)
+  observability/   # Langfuse + RAGAS background scorer
+  settings.py      # Pydantic-Settings — single source of config truth
+frontend/          # Streamlit chat UI
+evals/             # golden + synthetic sets, run_eval.py, regression_check.py
+tests/             # unit + integration
+migrations/        # SQL schema for documents, chunks, embeddings, tsvector
+docs/              # architecture, lessons-learned, cost breakdown
+```
+
+---
+
+## Roadmap (Phase 9)
+
+| Phase | Status | What |
+|---|---|---|
+| 9.0  | ✅ in progress | Repo bootstrap, compose skeleton, CI scaffold |
+| 9.1  | ⬜ | Storage layer (pgvector, migrations, settings) |
+| 9.2  | ⬜ | Ingestion pipeline (download → chunk → embed) |
+| 9.3  | ⬜ | Hybrid retrieval + reranking |
+| 9.4  | ⬜ | Streaming synthesis with citations |
+| 9.5  | ⬜ | FastAPI `/chat` SSE endpoint + auth + rate limit |
+| 9.6  | ⬜ | Semantic answer cache |
+| 9.7  | ⬜ | Langfuse instrumentation + RAGAS scorer |
+| 9.8  | ⬜ | Streamlit frontend |
+| 9.9  | ⬜ | Eval suite (golden + synthetic) |
+| 9.10 | ⬜ | CI/CD with eval-regression gate |
+| 9.11 | ⬜ | Fly.io deploy |
+| 9.12 | ⬜ | README polish + lessons learned |
+
+See [`PLAN.md`](PLAN.md) for the full plan.
+
+---
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
+
+---
+
+## Related repos
+
+- [`agentic-ai-engineering`](https://github.com/vbhadauria/agentic-ai-engineering) — learning-first monorepo (hub)
+- [`multi-agent-research-system`](https://github.com/vbhadauria/multi-agent-research-system) — LangGraph + HITL + MCP deep-dive

@@ -1,0 +1,170 @@
+[project]
+name = "production-rag-pipeline"
+version = "0.1.0"
+description = "Production hybrid RAG over arxiv-cs.CL with contextual chunking, hybrid retrieval, reranking, streaming citations, and CI-blocking eval regression."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { file = "LICENSE" }
+authors = [{ name = "Vikram Bhadauria" }]
+keywords = ["rag", "llm", "retrieval", "pgvector", "langfuse", "ragas"]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
+dependencies = [
+    # Web
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sse-starlette>=2.1",
+    "httpx>=0.28",
+
+    # Settings / validation
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+
+    # Storage
+    "asyncpg>=0.30",
+    "pgvector>=0.3",
+    "redis>=5.2",
+    "sqlalchemy>=2.0",
+
+    # LLM / embeddings / rerank
+    "litellm>=1.55",
+    "anthropic>=0.40",
+    "openai>=1.55",
+    "voyageai>=0.3",
+    "cohere>=5.13",
+    "tiktoken>=0.8",
+
+    # Ingestion
+    "pymupdf4llm>=0.0.17",
+    "arxiv>=2.1",
+    "tenacity>=9.0",
+
+    # Observability / eval
+    "langfuse>=2.55",
+    "ragas>=0.2",
+    "datasets>=3.1",
+
+    # Frontend
+    "streamlit>=1.40",
+
+    # Utilities
+    "structlog>=24.4",
+    "rich>=13.9",
+    "typer>=0.15",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "pytest-httpx>=0.34",
+    "respx>=0.21",
+    "types-redis>=4.6",
+    "pre-commit>=4.0",
+]
+
+[project.scripts]
+rag-ingest = "src.ingestion.pipeline:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+# -----------------------------------------------------------------------------
+# Tooling
+# -----------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "frontend", "evals"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "RUF",      # ruff
+    "ASYNC",    # async lints
+    "PL",       # pylint subset
+    "C4",       # comprehensions
+    "PTH",      # use pathlib
+    "TCH",      # type-checking imports
+]
+ignore = [
+    "PLR0913",  # too many args (FastAPI deps trigger this)
+    "PLR2004",  # magic value comparison (common in tests)
+    "E501",     # line length handled by formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["PLR2004", "B018", "S101"]
+"evals/**/*.py" = ["PLR2004"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+warn_unused_ignores = true
+show_error_codes = true
+pretty = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = [
+    "pymupdf4llm.*",
+    "voyageai.*",
+    "cohere.*",
+    "ragas.*",
+    "langfuse.*",
+    "streamlit.*",
+    "arxiv.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--cov=src",
+    "--cov-report=term-missing",
+]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "integration: integration tests requiring docker-compose services",
+    "slow: tests that take > 1s",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+omit = ["src/**/__main__.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]

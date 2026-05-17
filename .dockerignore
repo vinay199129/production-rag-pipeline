@@ -1,0 +1,51 @@
+# Dockerfile context exclusions — keeps the build slim and reproducible.
+
+# VCS
+.git
+.gitignore
+.gitattributes
+.github
+
+# Local dev
+.venv
+.env
+.env.*
+!.env.example
+.vscode
+.idea
+.DS_Store
+
+# Python artifacts
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+build
+dist
+*.egg-info
+
+# Data / models / corpora
+data
+corpus
+models
+embeddings
+*.pdf
+*.parquet
+*.db
+*.sqlite
+
+# Tests / docs / evals (not needed at runtime)
+tests
+docs
+evals
+frontend
+scripts
+PLAN.md
+docker-compose.yml
+fly.toml
+# README.md and LICENSE are intentionally NOT ignored — needed by the Dockerfile
+# build (hatchling reads README.md, license is referenced by pyproject).
