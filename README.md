@@ -116,6 +116,41 @@ USE_FAKE_REWRITER=true       # skip Anthropic — identity rewrite/decompose
 USE_FAKE_RERANKER=true       # skip Cohere   — identity rerank (preserves order)
 ```
 
+## Synthesis
+
+Phase 9.4 layers a streaming answer synthesizer on top of retrieval. Every
+chunk in the prompt is numbered, the model is instructed to cite with
+bracketed markers (`[1]`, `[2, 3]`), and the stream consumer gets validated
+citation events — hallucinated brackets like `[7]` when only 3 sources were
+provided are stripped server-side before the `done` event fires.
+
+```python
+from src.retrieval.pipeline import hybrid_retrieve
+from src.synthesis import (
+    CitationEvent,
+    DoneEvent,
+    TokenEvent,
+    stream_answer,
+)
+
+result = await hybrid_retrieve("How does HyDE improve dense retrieval?", top_k=5)
+async for event in stream_answer(result.query, list(result.chunks)):
+    if isinstance(event, TokenEvent):
+        print(event.text, end="", flush=True)
+    elif isinstance(event, CitationEvent):
+        print(f"\n[{event.index}] {event.title} ({event.source_id})")
+    elif isinstance(event, DoneEvent):
+        print(f"\n[done] {len(event.citations)} citations, "
+              f"{event.timings_ms['synthesize_ms']:.0f}ms")
+```
+
+Toggle the fake synthesizer for hermetic runs (no Anthropic key required —
+emits a deterministic answer that cites every chunk):
+
+```bash
+USE_FAKE_SYNTHESIZER=true
+```
+
 ---
 
 ## Local development
@@ -164,7 +199,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.1  | ✅ done | Storage layer (pgvector, migrations, settings) |
 | 9.2  | ✅ done | Ingestion pipeline (download → chunk → embed) |
 | 9.3  | ✅ done | Hybrid retrieval + reranking |
-| 9.4  | ⬜ | Streaming synthesis with citations |
+| 9.4  | ✅ done | Streaming synthesis with citations |
 | 9.5  | ⬜ | FastAPI `/chat` SSE endpoint + auth + rate limit |
 | 9.6  | ⬜ | Semantic answer cache |
 | 9.7  | ⬜ | Langfuse instrumentation + RAGAS scorer |

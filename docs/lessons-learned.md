@@ -72,3 +72,32 @@
   with the page margins fixed it instantly. Lesson: when an integration test
   fails on a "no hits" assertion, dump the chunk content before debugging the
   query path.
+
+## Phase 9.4 — Streaming synthesis with citations
+
+- **One source of citation truth**: `prompt.py` produces the *only* numbered
+  citation map (1..N over the retrieved chunks). Every downstream stage
+  (stream, citation events, done payload) refers to those indices. The model
+  never sees chunk_ids, ranks, or scores — only the title + source_id + body
+  text — so it cannot leak internals and cannot invent a "magic" index that
+  happens to match a uuid.
+- **`SynthEvent` discriminated union**: tokens stream as `TokenEvent`,
+  validated citations follow as `CitationEvent`, terminal `DoneEvent` carries
+  the cleaned answer and stage timings. Mapping cleanly to SSE later (in
+  Phase 9.5) is `event: token / data: {text: …}` etc — no SSE shape leaks
+  into the synthesizer itself.
+- **Hallucinated-citation defence as a regex, not a prompt**: the prompt
+  asks the model to behave, `strip_invalid_citations` enforces it. Groups
+  like `[1, 7, 2]` with valid `{1, 2}` reduce to `[1, 2]`; entirely-invalid
+  groups (`[7]`) are removed along with their adjacent whitespace so the
+  surrounding prose stays readable. Sentinel-based replacement
+  (`\x00DROP\x00`) makes the whitespace cleanup a single deterministic pass.
+- **Cite-only-what-you-used**: `used_citations(text, citation_map)` walks
+  the cleaned answer and returns Citations only for indices that actually
+  appear, sorted + de-duped. Sources retrieved but never referenced in the
+  text are dropped from the rendered citation footer — keeps the UI honest.
+- **Deterministic fake synthesizer**: `USE_FAKE_SYNTHESIZER=true` (or no
+  Anthropic key) substitutes an in-process generator that echoes the first
+  sentence of each chunk with a `[i]` marker and streams it in 8-char
+  chunks. This is what makes the integration test (and CI) cover
+  retrieve → synth → cite end-to-end without ever calling Anthropic.

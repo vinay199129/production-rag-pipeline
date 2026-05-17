@@ -126,6 +126,7 @@ ignore = [
 "src/ingestion/embed.py" = ["PLC0415"]
 "src/retrieval/query_rewriter.py" = ["PLC0415"]
 "src/retrieval/reranker.py" = ["PLC0415"]
+"src/synthesis/stream.py" = ["PLC0415"]
 
 [tool.ruff.format]
 quote-style = "double"

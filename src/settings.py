@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     rerank_top_n: int = 10
     use_fake_reranker: bool = False
     use_fake_rewriter: bool = False
+    use_fake_synthesizer: bool = False
+    synthesis_max_tokens: int = 1024
+    synthesis_temperature: float = Field(0.2, ge=0.0, le=2.0)
 
     # --- Retrieval -----------------------------------------------------------
     retrieval_top_k: int = 40
