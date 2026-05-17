@@ -1,0 +1,85 @@
+# fly.toml — production-rag-pipeline
+#
+# Apply with: `flyctl deploy --remote-only`. See docs/deployment.md for
+# the full bootstrap (postgres provisioning, secrets, redis). This file
+# assumes the app has already been created via `flyctl launch --no-deploy`.
+
+app             = "production-rag-pipeline"
+primary_region  = "iad"
+kill_signal     = "SIGINT"
+kill_timeout    = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Run pending DB migrations against the attached Fly Postgres before any
+  # new app machines start serving traffic. Fails the deploy on error.
+  release_command = "rag-migrate up"
+  strategy        = "rolling"
+
+[env]
+  APP_ENV               = "production"
+  LOG_LEVEL             = "INFO"
+  API_HOST              = "0.0.0.0"
+  API_PORT              = "8000"
+  CORPUS_DOWNLOAD_DIR   = "/data/corpus"
+  ANSWER_CACHE_ENABLED  = "true"
+  OBSERVABILITY_ENABLED = "true"
+  # USE_FAKE_* flags are intentionally absent in production — real APIs only.
+
+# Persistent volume for ingested corpus + scratch space. Created with:
+#   flyctl volumes create rag_data --region iad --size 10 --no-encryption
+[[mounts]]
+  source      = "rag_data"
+  destination = "/data"
+
+[http_service]
+  internal_port       = 8000
+  force_https         = true
+  auto_stop_machines  = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes           = ["app"]
+
+  [http_service.concurrency]
+    type       = "requests"
+    soft_limit = 25
+    hard_limit = 50
+
+  # Liveness probe — process is up. /health does not depend on Postgres /
+  # Redis so a transient DB blip won't cause a restart loop.
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval     = "15s"
+    method       = "GET"
+    path         = "/health"
+    protocol     = "http"
+    timeout      = "5s"
+
+  # Readiness probe — Postgres + Redis reachable. 503 here pulls the
+  # machine out of the load balancer until dependencies recover.
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval     = "15s"
+    method       = "GET"
+    path         = "/ready"
+    protocol     = "http"
+    timeout      = "5s"
+
+[[vm]]
+  size      = "shared-cpu-1x"
+  memory    = "1gb"
+  cpu_kind  = "shared"
+  cpus      = 1
+
+[[restart]]
+  policy     = "on-failure"
+  max_retries = 5
+
+# Optional: ingestion worker — scale to 1 only when running a corpus rebuild.
+# `flyctl scale count ingest=1` to wake it; `flyctl scale count ingest=0` to
+# stop. Defaults to 0 so it costs nothing at rest.
+[processes]
+  app    = "uvicorn src.api.main:app --host 0.0.0.0 --port 8000"
+  ingest = "rag-ingest run --from-arxiv --max-docs 500"

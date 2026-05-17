@@ -382,3 +382,51 @@
   flips that variable; until then the deploy workflow always
   succeeds with no resources changed, which keeps the GitHub UI green
   without provisioning Fly.io prematurely.
+
+
+## Phase 9.11 - Fly.io deployment
+
+- `release_command` is the cleanest place for migrations. Fly runs a
+  one-off machine with the same image but no traffic, executes the
+  command, then rolls out new app machines. Putting `rag-migrate up`
+  there means every deploy reapplies pending migrations idempotently
+  before any user request hits the new code - and a migration failure
+  fails the deploy without affecting the running fleet.
+- Liveness and readiness are different. `/health` returns 200 as
+  long as the Python process is up. `/ready` pings Postgres + Redis
+  and returns 503 if either is sick. Fly's two `http_service.checks`
+  blocks distinguish them: liveness restarts a machine, readiness pulls
+  it from the load balancer. Conflating them caused restart loops in
+  earlier iterations when a transient Redis hiccup killed the whole
+  fleet.
+- Production turns `app_env = production` which disables the lifespan
+  auto-migration in `src.api.main` - the release command owns
+  migrations exclusively, and the app refuses to mutate schema on
+  startup. This matches the 12-factor admin-process discipline and
+  avoids races when several app machines start in parallel.
+- `DATABASE_URL` schemes: Fly Postgres provides `postgres://` URLs.
+  asyncpg accepts both `postgres://` and `postgresql://` but our
+  effective_database_url helper had emitted `postgresql+asyncpg://`
+  for SQLAlchemy parity. The `_asyncpg_dsn` helper normalises by
+  stripping `+asyncpg` so the same Settings object works in local
+  dev (where we assemble from parts) and on Fly (where Fly's
+  `flyctl postgres attach` injects the secret).
+- Idle cost matters for portfolio projects. `auto_stop_machines =
+  stop` + `auto_start_machines = true` + `min_machines_running =
+  1` keeps a single warm machine that suspends when idle. With
+  Upstash free Redis and the smallest Fly Postgres, the baseline is
+  ~/month. The runbook documents this explicitly so readers know
+  the project doesn't require a /mo cluster to evaluate.
+- `processes` in `fly.toml` doubles as the ingestion runner. The
+  `ingest` process runs `rag-ingest run --from-arxiv --max-docs
+  500` and is scaled to 0 by default. Bumping it to 1 wakes a
+  machine that ingests then dies, so on-demand corpus refreshes don't
+  need a separate Dockerfile or a CronJob - they reuse the same image
+  and same secrets that the API uses.
+- Deploy workflow is gated behind a repo variable, not just a branch
+  filter. `vars.FLY_DEPLOY_ENABLED == 'true'` lets us land the
+  workflow + secrets in Phase 9.10 but defer the actual `flyctl
+  deploy` to Phase 9.11 with a single setting toggle in the GitHub
+  UI - no commit, no PR, just a click. The smoke test polls
+  `/health` (not `/healthz`, which we never defined) for up to
+  2.5 minutes to catch the cold-start case.

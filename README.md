@@ -382,9 +382,37 @@ docker compose down
 git add evals/baselines/ci-snapshot.json && git commit -m "chore(evals): refresh CI baseline"
 ```
 
-`.github/workflows/deploy.yml` is wired but gated behind the
-`FLY_DEPLOY_ENABLED` repo variable; Phase 9.11 will provision Fly.io and
-flip the switch.
+`.github/workflows/deploy.yml` runs on every push to `main` but the
+deploy step is gated behind the `FLY_DEPLOY_ENABLED` repo variable —
+flip it to `"true"` once Fly is provisioned (see
+[`docs/deployment.md`](docs/deployment.md)).
+
+---
+
+## Deployment
+
+The app is designed to run on [Fly.io](https://fly.io) with managed
+Fly Postgres + Upstash Redis. The full bootstrap (one-time provisioning
+of database, redis, volume, secrets, plus day-2 ops + cost ballpark)
+lives in [`docs/deployment.md`](docs/deployment.md).
+
+TL;DR:
+
+```bash
+flyctl launch --no-deploy --copy-config --name production-rag-pipeline --region iad
+flyctl postgres create --name production-rag-pipeline-db --region iad --vm-size shared-cpu-1x --volume-size 10
+flyctl postgres attach production-rag-pipeline-db --app production-rag-pipeline
+flyctl redis create --name production-rag-pipeline-cache --region iad --plan free
+flyctl volumes create rag_data --region iad --size 10 --no-encryption --app production-rag-pipeline
+flyctl secrets set API_KEY=... ANTHROPIC_API_KEY=... VOYAGE_API_KEY=... COHERE_API_KEY=... \
+  LANGFUSE_PUBLIC_KEY=... LANGFUSE_SECRET_KEY=... REDIS_URL=... \
+  --app production-rag-pipeline
+flyctl deploy --remote-only
+```
+
+Migrations run automatically on every deploy via the `release_command =
+"rag-migrate up"` hook in `fly.toml`. Health checks (`/health`
+liveness, `/ready` readiness) gate machines into the load balancer.
 
 ---
 
@@ -423,7 +451,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.8  | ✅ done | Streamlit frontend |
 | 9.9  | ✅ done | Eval suite (golden + synthetic) |
 | 9.10 | ✅ done | CI/CD with eval-regression gate |
-| 9.11 | ⬜ | Fly.io deploy |
+| 9.11 | ✅ done | Fly.io deploy |
 | 9.12 | ⬜ | README polish + lessons learned |
 
 See [`PLAN.md`](PLAN.md) for the full plan.

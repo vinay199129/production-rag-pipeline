@@ -35,12 +35,12 @@ jobs:
         run: |
           APP_URL="https://${{ vars.FLY_APP_NAME }}.fly.dev"
           for i in $(seq 1 30); do
-            if curl -fsS "$APP_URL/healthz" >/dev/null; then
-              echo "healthz OK on attempt $i"
+            if curl -fsS "$APP_URL/health" >/dev/null; then
+              echo "health OK on attempt $i"
               exit 0
             fi
-            echo "waiting for healthz... ($i/30)"
+            echo "waiting for /health... ($i/30)"
             sleep 5
           done
-          echo "healthz never became healthy" >&2
+          echo "/health never became healthy" >&2
           exit 1
