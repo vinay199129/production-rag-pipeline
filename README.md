@@ -151,6 +151,37 @@ emits a deterministic answer that cites every chunk):
 USE_FAKE_SYNTHESIZER=true
 ```
 
+## Chat API
+
+Phase 9.5 wires retrieval + synthesis behind an SSE endpoint:
+
+```bash
+curl -N -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{"query": "How does HyDE improve dense retrieval?", "top_k": 5}'
+```
+
+Response is a stream of Server-Sent Events:
+
+```
+event: token
+data: {"type":"token","text":"Based on the retrieved..."}
+
+event: citation
+data: {"type":"citation","index":1,"chunk_id":"…","source_id":"arxiv:2212.…","title":"HyDE"}
+
+event: done
+data: {"type":"done","answer":"…","citations":[…],"timings_ms":{"synthesize_ms":342.1}}
+```
+
+Auth is a single shared key in the `X-API-Key` header (rotate by setting
+`API_KEY` in `.env`). The endpoint is rate-limited per-key by an in-process
+token bucket — `RATE_LIMIT_PER_MINUTE` controls the quota; over-budget
+requests return `429` with a `Retry-After` header. Errors mid-stream are
+delivered as a terminal `error` SSE frame so the client never sees a half-
+finished payload.
+
 ---
 
 ## Local development
@@ -200,7 +231,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.2  | ✅ done | Ingestion pipeline (download → chunk → embed) |
 | 9.3  | ✅ done | Hybrid retrieval + reranking |
 | 9.4  | ✅ done | Streaming synthesis with citations |
-| 9.5  | ⬜ | FastAPI `/chat` SSE endpoint + auth + rate limit |
+| 9.5  | ✅ done | FastAPI `/chat` SSE endpoint + auth + rate limit |
 | 9.6  | ⬜ | Semantic answer cache |
 | 9.7  | ⬜ | Langfuse instrumentation + RAGAS scorer |
 | 9.8  | ⬜ | Streamlit frontend |

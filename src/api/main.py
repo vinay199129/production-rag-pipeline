@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 
 from src import __version__
-from src.api.routes import health
+from src.api.routes import chat, health
 from src.settings import get_settings
 from src.storage import close_pool, close_redis
 from src.storage.migrations import apply_pending
@@ -57,6 +57,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(chat.router)
 
     return app
 

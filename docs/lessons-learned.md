@@ -101,3 +101,66 @@
   sentence of each chunk with a `[i]` marker and streams it in 8-char
   chunks. This is what makes the integration test (and CI) cover
   retrieve → synth → cite end-to-end without ever calling Anthropic.
+
+## Phase 9.5 — FastAPI /chat SSE endpoint
+
+- **Three small layers, one route**: `auth.require_api_key` ➜
+  `rate_limit.rate_limit` (Depends on auth) ➜ `chat.chat` (Depends on
+  rate_limit). Endpoints opt into both with a single `Depends(rate_limit)`
+  because the auth dependency is transitive. Tests can swap any layer
+  without touching the others.
+- **`hmac.compare_digest` for the API key**: the obvious string `==` is a
+  timing oracle. The cost of switching is one import — there is no excuse.
+- **Token bucket with lazy keys**: `_buckets[key]` is created on first hit,
+  refilled at `capacity/60` tokens per second (per-minute quota expressed
+  as a continuous rate so a burst of N≤capacity goes through and the
+  long-run average matches the quota). `reset_rate_limiter()` is exported
+  purely for tests — production never needs it.
+- **SSE without coupling**: `sse.synth_event_to_sse(event)` is the *only*
+  place that knows about both `SynthEvent` dataclasses and sse-starlette's
+  `{event, data}` dict shape. The route handler maps 1:1 over the
+  synthesis stream and never imports `dataclasses.asdict`; the synthesis
+  layer never imports FastAPI. The `type` field is duplicated inside the
+  JSON `data` so non-SSE consumers (logs, eventual websocket bridge) can
+  still discriminate.
+- **Mid-stream errors become events, not HTTP failures**: the response
+  status is already 200 by the time tokens start flowing. Raising would
+  truncate the SSE connection awkwardly. The route catches and emits a
+  terminal `error` frame instead — the client sees a clean stream that
+  ends with `{event: error, data: {message: …}}`.
+- **`TestClient` doesn't share an event loop with async fixtures**. The
+  first attempt at the integration test hit "Future attached to a
+  different loop" because `_seeded_db` created the asyncpg pool in
+  pytest-asyncio's loop and `TestClient` ran the ASGI app in its own
+  AnyIO loop. Switching to `httpx.AsyncClient(transport=ASGITransport(app))`
+  inside an async test puts the pool acquire and the ASGI handler on the
+  same loop. Lesson: any test that mixes an async fixture creating
+  long-lived resources with an HTTP client should use `httpx.AsyncClient`
+  not `fastapi.TestClient`.
+
+- **One source of citation truth**: `prompt.py` produces the *only* numbered
+  citation map (1..N over the retrieved chunks). Every downstream stage
+  (stream, citation events, done payload) refers to those indices. The model
+  never sees chunk_ids, ranks, or scores — only the title + source_id + body
+  text — so it cannot leak internals and cannot invent a "magic" index that
+  happens to match a uuid.
+- **`SynthEvent` discriminated union**: tokens stream as `TokenEvent`,
+  validated citations follow as `CitationEvent`, terminal `DoneEvent` carries
+  the cleaned answer and stage timings. Mapping cleanly to SSE later (in
+  Phase 9.5) is `event: token / data: {text: …}` etc — no SSE shape leaks
+  into the synthesizer itself.
+- **Hallucinated-citation defence as a regex, not a prompt**: the prompt
+  asks the model to behave, `strip_invalid_citations` enforces it. Groups
+  like `[1, 7, 2]` with valid `{1, 2}` reduce to `[1, 2]`; entirely-invalid
+  groups (`[7]`) are removed along with their adjacent whitespace so the
+  surrounding prose stays readable. Sentinel-based replacement
+  (`\x00DROP\x00`) makes the whitespace cleanup a single deterministic pass.
+- **Cite-only-what-you-used**: `used_citations(text, citation_map)` walks
+  the cleaned answer and returns Citations only for indices that actually
+  appear, sorted + de-duped. Sources retrieved but never referenced in the
+  text are dropped from the rendered citation footer — keeps the UI honest.
+- **Deterministic fake synthesizer**: `USE_FAKE_SYNTHESIZER=true` (or no
+  Anthropic key) substitutes an in-process generator that echoes the first
+  sentence of each chunk with a `[i]` marker and streams it in 8-char
+  chunks. This is what makes the integration test (and CI) cover
+  retrieve → synth → cite end-to-end without ever calling Anthropic.
