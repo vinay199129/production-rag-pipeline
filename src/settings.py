@@ -60,11 +60,15 @@ class Settings(BaseSettings):
     cohere_api_key: SecretStr = SecretStr("")
     rerank_model: str = "rerank-v3.5"
     rerank_top_n: int = 10
+    use_fake_reranker: bool = False
+    use_fake_rewriter: bool = False
 
     # --- Retrieval -----------------------------------------------------------
     retrieval_top_k: int = 40
     rrf_k: int = 60
     hybrid_top_k: int = 20
+    retrieval_bm25_top_k: int = 40
+    retrieval_vector_top_k: int = 40
 
     # --- Cache ---------------------------------------------------------------
     answer_cache_enabled: bool = True

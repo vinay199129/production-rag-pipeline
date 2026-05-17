@@ -83,6 +83,39 @@ chunks at 400/50 with tiktoken, prefixes every chunk with `Document / Summary
 are tracked in the `documents`, `chunks`, and `ingestion_runs` tables; re-
 ingestion of the same `source_id` is idempotent (chunks are replaced atomically).
 
+## Retrieval
+
+Phase 9.3 adds the hybrid retrieval layer that backs the future `/chat`
+endpoint:
+
+```python
+from src.retrieval import RetrievalResult
+from src.retrieval.pipeline import hybrid_retrieve
+
+result: RetrievalResult = await hybrid_retrieve(
+    "How does HyDE improve dense retrieval?",
+    top_k=5,
+)
+for chunk in result.chunks:
+    print(chunk.source_id, chunk.score, chunk.content[:120])
+```
+
+The pipeline runs: query rewriting (HyDE paragraph + sub-question
+decomposition, both with graceful identity-fallback when no Anthropic key is
+configured) → per-sub-question BM25 (`tsvector` + `ts_rank_cd`) in parallel
+with a single dense pgvector search on the HyDE expansion → Reciprocal Rank
+Fusion (`k=60`) → optional Cohere Rerank 3.5 (or a deterministic
+`FakeReranker` for CI). `RetrievalResult` carries the final reranked tuple
+plus per-stage candidate traces and stage timings, so the observability layer
+can show exactly what each retriever contributed.
+
+Toggle the fakes via `.env`:
+
+```bash
+USE_FAKE_REWRITER=true       # skip Anthropic — identity rewrite/decompose
+USE_FAKE_RERANKER=true       # skip Cohere   — identity rerank (preserves order)
+```
+
 ---
 
 ## Local development
@@ -130,7 +163,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.0  | ✅ done | Repo bootstrap, compose skeleton, CI scaffold |
 | 9.1  | ✅ done | Storage layer (pgvector, migrations, settings) |
 | 9.2  | ✅ done | Ingestion pipeline (download → chunk → embed) |
-| 9.3  | ⬜ | Hybrid retrieval + reranking |
+| 9.3  | ✅ done | Hybrid retrieval + reranking |
 | 9.4  | ⬜ | Streaming synthesis with citations |
 | 9.5  | ⬜ | FastAPI `/chat` SSE endpoint + auth + rate limit |
 | 9.6  | ⬜ | Semantic answer cache |

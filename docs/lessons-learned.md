@@ -38,3 +38,37 @@
 - **`ASYNC240` lesson**: ruff's async lints (correctly) flag `Path.mkdir()`
   inside an `async def`. Wrapping in `asyncio.to_thread` is the cheap fix and
   keeps the event loop free of even short blocking syscalls.
+
+## Phase 9.3 — Hybrid retrieval
+
+- **Pipeline shape**: rewrite (decompose + HyDE) → per-sub-question BM25 ∥
+  single-vector-on-HyDE-expansion → RRF fuse → optional rerank. BM25 fan-out
+  per sub-question gives multi-hop questions more lexical surface area; vector
+  retrieval runs once on the HyDE paragraph since HyDE already fuses semantics.
+- **RRF that survives ties**: `1 / (k + rank + 1)` with `k=60`, tie-break on
+  `(−score, earliest_original_rank, str(chunk_id))`. The string-id tiebreaker
+  is required for determinism — two chunks with identical scores would
+  otherwise flap between runs and break golden eval diffs.
+- **Cohere-or-fake reranker**: `build_reranker()` returns `CohereReranker` when
+  a key is configured and `USE_FAKE_RERANKER!=true`, otherwise `FakeReranker`
+  (identity, retags `source="rerank"`). The Protocol means the pipeline never
+  branches on which one it has — same surface, swappable implementation, the
+  fake one is what makes 56 unit tests + 3 integration tests run with zero
+  external calls.
+- **Graceful LLM fallbacks for the rewriter**: `expand_for_vector` /
+  `decompose` both check `_llm_unavailable()` (no key OR `USE_FAKE_REWRITER`)
+  and return the identity (`query` / `[query]`). Means the retrieval pipeline
+  composes end-to-end in CI without ever invoking Anthropic.
+- **`CROSS JOIN LATERAL` red herring**: first guess for the integration test
+  failure was the `LATERAL plainto_tsquery(...) AS q` aliasing in the BM25 SQL.
+  Replaced it with `plainto_tsquery('english', $1)` inlined twice — cleaner
+  anyway, but **not** the actual bug.
+- **The real bug — PDF text rendering off-page**: the test fixture used
+  `page.insert_text((72, 72), text, ...)`, which does **not** wrap. Only the
+  first visible line landed inside the page; the body that contained "scaled
+  dot-product attention" rendered off-canvas and was silently dropped by the
+  parser. Chunks had only the title + abstract + conclusion, so BM25 had no
+  body text to match against. Switching to `page.insert_textbox(rect, text)`
+  with the page margins fixed it instantly. Lesson: when an integration test
+  fails on a "no hits" assertion, dump the chunk content before debugging the
+  query path.

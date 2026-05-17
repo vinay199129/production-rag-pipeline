@@ -124,6 +124,8 @@ ignore = [
 # Heavyweight optional deps deferred to function-call time.
 "src/ingestion/summarize.py" = ["PLC0415"]
 "src/ingestion/embed.py" = ["PLC0415"]
+"src/retrieval/query_rewriter.py" = ["PLC0415"]
+"src/retrieval/reranker.py" = ["PLC0415"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -162,6 +164,7 @@ addopts = [
     "--cov-report=term-missing",
 ]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "integration: integration tests requiring docker-compose services",
