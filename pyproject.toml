@@ -42,6 +42,7 @@ dependencies = [
     "pymupdf4llm>=0.0.17",
     "arxiv>=2.1",
     "tenacity>=9.0",
+    "numpy>=2.0",
 
     # Observability / eval
     "langfuse>=2.55",
@@ -113,11 +114,16 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["PLR2004", "B018", "S101", "TC001", "TC002", "TC003"]
+"tests/**/*.py" = ["PLR2004", "B018", "S101", "TC001", "TC002", "TC003", "PLC0415"]
 "evals/**/*.py" = ["PLR2004"]
 # Storage clients legitimately use module-level singletons for connection pooling.
 "src/storage/db.py" = ["PLW0603"]
 "src/storage/redis_client.py" = ["PLW0603"]
+# Typer CLI commands legitimately use typer.Option() in argument defaults.
+"src/ingestion/pipeline.py" = ["B008"]
+# Heavyweight optional deps deferred to function-call time.
+"src/ingestion/summarize.py" = ["PLC0415"]
+"src/ingestion/embed.py" = ["PLC0415"]
 
 [tool.ruff.format]
 quote-style = "double"

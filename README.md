@@ -51,16 +51,37 @@ docker compose up --build                 # api, postgres, redis, langfuse
 # Open http://localhost:3000              # Langfuse (self-hosted)
 ```
 
-Phase 9.2+ will add a `make seed` / `rag-ingest` command that downloads + ingests
-the arxiv-cs.CL corpus. As of Phase 9.1 the stack exposes `/health`, `/ready`
-(which actually pings Postgres + Redis), and auto-applies SQL migrations on
-startup in non-prod environments. Operate the schema manually with:
+Phase 9.2+ adds the `rag-ingest` CLI to pull and index papers. As of Phase 9.2
+the stack exposes `/health`, `/ready` (which actually pings Postgres + Redis),
+auto-applies SQL migrations on startup in non-prod environments, and ships an
+offline-capable ingestion pipeline. Operate the schema manually with:
 
 ```bash
 uv run rag-migrate status    # show applied + pending migrations
 uv run rag-migrate up        # apply pending migrations
 bash scripts/reset_db.sh     # drop + recreate db, then migrate (local only)
 ```
+
+## Ingesting a corpus
+
+```bash
+# Pull the latest 50 arxiv cs.CL papers and index them (needs VOYAGE_API_KEY).
+uv run rag-ingest run --from-arxiv --max-docs 50
+
+# Offline / hermetic — runs the full pipeline against deterministic fakes.
+# Useful for smoke tests and for working without paid API keys.
+uv run rag-ingest run --from-dir path/to/pdfs --fake-embeddings --fake-summarizer
+
+# Inspect the last N runs (their status, doc/chunk counts).
+uv run rag-ingest status
+```
+
+The pipeline parses PDFs with PyMuPDF4LLM, summarises each document once via
+LiteLLM (with an extractive fallback when no LLM key is configured), token-
+chunks at 400/50 with tiktoken, prefixes every chunk with `Document / Summary
+/ Section`, then embeds + persists via asyncpg + pgvector. Documents and runs
+are tracked in the `documents`, `chunks`, and `ingestion_runs` tables; re-
+ingestion of the same `source_id` is idempotent (chunks are replaced atomically).
 
 ---
 
@@ -108,7 +129,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 |---|---|---|
 | 9.0  | ✅ done | Repo bootstrap, compose skeleton, CI scaffold |
 | 9.1  | ✅ done | Storage layer (pgvector, migrations, settings) |
-| 9.2  | ⬜ | Ingestion pipeline (download → chunk → embed) |
+| 9.2  | ✅ done | Ingestion pipeline (download → chunk → embed) |
 | 9.3  | ⬜ | Hybrid retrieval + reranking |
 | 9.4  | ⬜ | Streaming synthesis with citations |
 | 9.5  | ⬜ | FastAPI `/chat` SSE endpoint + auth + rate limit |

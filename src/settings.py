@@ -86,6 +86,11 @@ class Settings(BaseSettings):
     chunk_size_tokens: int = 400
     chunk_overlap_tokens: int = 50
     contextual_chunk_enabled: bool = True
+    ingestion_concurrency: int = 8
+    embedding_batch_size: int = 64
+    llm_summary_model: str = "anthropic/claude-haiku-4-5"
+    use_fake_embeddings: bool = False
+    use_fake_summarizer: bool = False
 
     # --- Eval ----------------------------------------------------------------
     eval_regression_threshold: float = Field(0.05, ge=0.0, le=1.0)

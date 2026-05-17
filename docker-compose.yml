@@ -92,6 +92,9 @@ services:
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
       LANGFUSE_HOST: http://langfuse:3000
+      CORPUS_DOWNLOAD_DIR: /data/corpus
+    volumes:
+      - corpus_data:/data
     ports:
       - "8000:8000"
     restart: unless-stopped
@@ -100,3 +103,4 @@ volumes:
   postgres_data:
   redis_data:
   langfuse_data:
+  corpus_data:
