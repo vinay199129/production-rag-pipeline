@@ -10,36 +10,31 @@ worse.
 ## 1. Wire diagram
 
 ```mermaid
-flowchart TB
-    UI["Streamlit chat UI"]
-    subgraph API["FastAPI app"]
-        direction TB
-        AUTH["X-API-Key auth<br/>+ token-bucket rate limit"]
-        CACHE["Semantic answer cache<br/>cosine &ge; 0.95"]
-        RW["Query rewriter<br/>HyDE + decomposition"]
-        H["Hybrid retrieve<br/>BM25 + dense, RRF k=60"]
-        RR["Cohere Rerank 3.5"]
-        SY["Streaming synthesis<br/>+ citation post-fx"]
-    end
-    PG[("Postgres + pgvector<br/>+ tsvector")]
-    RD[("Redis<br/>answer cache")]
-    LF[("Langfuse self-hosted")]
-    RAGAS["RAGAS offline scorer"]
+flowchart LR
+    UI[Streamlit chat UI]
+    AUTH[X-API-Key auth and rate limit]
+    CACHE[Semantic answer cache]
+    RW[Query rewriter HyDE]
+    H[Hybrid retrieve BM25 dense RRF]
+    RR[Cohere Rerank 3.5]
+    SY[Streaming synthesis with citations]
+    PG[Postgres pgvector tsvector]
+    RD[Redis answer cache]
+    LF[Langfuse self-hosted]
+    RAGAS[RAGAS offline scorer]
 
-    UI -->|SSE request| AUTH
+    UI --> AUTH
     AUTH --> CACHE
-    CACHE -->|hit| SY
-    CACHE -->|miss| RW
+    CACHE --> RW
+    CACHE --> SY
     RW --> H
+    H --> PG
     H --> RR
     RR --> SY
-    H --> PG
-    PG --> H
     CACHE --> RD
-    RD --> CACHE
-    SY -.->|trace| LF
-    RAGAS -.->|score| LF
-    SY -->|SSE token / citation / done| UI
+    SY --> UI
+    SY -.-> LF
+    RAGAS -.-> LF
 ```
 
 Solid arrows are the live request path. Dashed arrows are
