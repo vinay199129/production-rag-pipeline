@@ -36,10 +36,137 @@ jobs:
         run: uv run ruff format --check .
 
       - name: mypy --strict
-        run: uv run mypy src
+        run: uv run mypy src frontend evals
 
       - name: pytest unit
         run: uv run pytest tests/unit -q
+
+  integration-tests:
+    name: integration tests
+    runs-on: ubuntu-latest
+    needs: lint-type-test
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: rag
+          POSTGRES_DB: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag -d rag"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+      POSTGRES_DB: rag
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      RUN_INTEGRATION: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "0.5.x"
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --all-extras --dev
+
+      - name: pytest integration
+        run: uv run pytest tests/integration -m integration -q --no-cov
+
+  eval-regression:
+    name: eval regression
+    runs-on: ubuntu-latest
+    needs: lint-type-test
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: rag
+          POSTGRES_DB: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag -d rag"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+      POSTGRES_DB: rag
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      API_KEY: ci-eval-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "0.5.x"
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --all-extras --dev
+
+      - name: Seed corpus + run eval
+        run: |
+          uv run python -m scripts.ci_seed_and_eval \
+            --out eval-snapshot.json \
+            --dataset evals/ci_questions.jsonl
+
+      - name: Compare against baseline
+        run: |
+          uv run python -m evals.regression_check \
+            --baseline evals/baselines/ci-snapshot.json \
+            --candidate eval-snapshot.json \
+            --threshold 0.05 \
+            --latency-threshold 5.0
+
+      - name: Upload candidate snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-snapshot
+          path: eval-snapshot.json
+          retention-days: 14
 
   docker-build:
     name: docker build
@@ -59,9 +186,3 @@ jobs:
           tags: production-rag-pipeline:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  # Phase 9.9 + 9.10 will add an eval-regression job that:
-  #   - spins up the stack with a tiny corpus
-  #   - runs evals/run_eval.py against golden_set
-  #   - compares vs. baseline snapshot from main
-  #   - exits non-zero on > EVAL_REGRESSION_THRESHOLD regression

@@ -116,6 +116,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["PLR2004", "B018", "S101", "TC001", "TC002", "TC003", "PLC0415"]
 "evals/**/*.py" = ["PLR2004", "B008", "PLC0415", "TC003", "SIM105"]
+"scripts/**/*.py" = ["PLR2004", "B008", "PLC0415", "TC003"]
 # Storage clients legitimately use module-level singletons for connection pooling.
 "src/storage/db.py" = ["PLW0603"]
 "src/storage/redis_client.py" = ["PLW0603"]
@@ -154,6 +155,7 @@ module = [
     "arxiv.*",
     "asyncpg.*",
     "pgvector.*",
+    "fitz",
 ]
 ignore_missing_imports = true
 

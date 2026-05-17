@@ -1,0 +1,190 @@
+{
+  "timestamp": "2026-05-17T12:08:34+00:00",
+  "git_sha": "8917b66599129b54f4b23347bbc71217cf0e7382",
+  "dataset": "evals\\ci_questions.jsonl",
+  "scorer": "FakeFaithfulnessScorer",
+  "aggregates": {
+    "question_count": 4,
+    "error_count": 0,
+    "means": {
+      "answer_relevancy": 1.0,
+      "faithfulness": 0.6625
+    },
+    "latency_ms_p50": 8.64,
+    "latency_ms_p95": 25.18
+  },
+  "results": [
+    {
+      "id": "ci001",
+      "query": "What is scaled dot-product attention?",
+      "answer": "Based on the retrieved sources, here is an answer to: What is scaled dot-product attention?\n- We present attention mechanisms in transformer models. [1]\n- Scaled dot-product attention is the core primitive of the transformer architecture. [2]\n- We demonstrate that attention mechanisms in transformer models works as described. [3]\n- Attention Mechanisms in Transformer Models [4]\n- We present hybrid retrieval with bm25 and dense vectors. [5]",
+      "citations": [
+        {
+          "index": 1,
+          "chunk_id": "0f14936f-6704-490e-bbfc-6becd6ad9bfd",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 2,
+          "chunk_id": "ee9b82a4-84f5-444f-8e6a-a08a75682bb3",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 3,
+          "chunk_id": "0e88f71e-8b86-40d1-b415-7e05be66044c",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 4,
+          "chunk_id": "3b7d1847-2912-4e20-8996-6dc6095a8ef6",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 5,
+          "chunk_id": "582b9418-5465-4fe1-8103-014abd0358a1",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        }
+      ],
+      "latency_ms": 28.06,
+      "scores": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 1.0
+      },
+      "error": null
+    },
+    {
+      "id": "ci002",
+      "query": "How does retrieval augmented generation reduce hallucinations?",
+      "answer": "Based on the retrieved sources, here is an answer to: How does retrieval augmented generation reduce hallucinations?\n- Retrieval augmented generation, commonly abbreviated as RAG, combines a parametric language model with a non-parametric retrieval index to ground generated text in verifiable source documents. [1]\n- Retrieval Augmented Generation for Knowledge Grounding [2]\n- Scaled dot-product attention is the core primitive of the transformer architecture. [3]\n- Hybrid Retrieval with BM25 and Dense Vectors [4]\n- We demonstrate that attention mechanisms in transformer models works as described. [5]",
+      "citations": [
+        {
+          "index": 1,
+          "chunk_id": "08552e7b-b3a6-429c-8c48-dfec9c36013a",
+          "source_id": "local:rag",
+          "title": "rag"
+        },
+        {
+          "index": 2,
+          "chunk_id": "d1e0174e-a8ed-4a06-8f02-2ee2bb0ab39b",
+          "source_id": "local:rag",
+          "title": "rag"
+        },
+        {
+          "index": 3,
+          "chunk_id": "ee9b82a4-84f5-444f-8e6a-a08a75682bb3",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 4,
+          "chunk_id": "ef65d749-3aef-429c-a54e-f4df8610c20c",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        },
+        {
+          "index": 5,
+          "chunk_id": "0e88f71e-8b86-40d1-b415-7e05be66044c",
+          "source_id": "local:attention",
+          "title": "attention"
+        }
+      ],
+      "latency_ms": 8.42,
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 1.0
+      },
+      "error": null
+    },
+    {
+      "id": "ci003",
+      "query": "Why combine BM25 with dense vector retrieval?",
+      "answer": "Based on the retrieved sources, here is an answer to: Why combine BM25 with dense vector retrieval?\n- Hybrid Retrieval with BM25 and Dense Vectors [1]\n- Hybrid retrieval combines sparse lexical signals from BM25 with dense semantic similarity from learned embedding models. [2]\n- We demonstrate that hybrid retrieval with bm25 and dense vectors works as described. [3]\n- We present hybrid retrieval with bm25 and dense vectors. [4]\n- We demonstrate that retrieval augmented generation for knowledge grounding works as described. [5]",
+      "citations": [
+        {
+          "index": 1,
+          "chunk_id": "ef65d749-3aef-429c-a54e-f4df8610c20c",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        },
+        {
+          "index": 2,
+          "chunk_id": "e93ec838-6252-45d8-8c03-0d39dc7baf83",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        },
+        {
+          "index": 3,
+          "chunk_id": "9459b321-af00-4af6-b0af-0de4c866e290",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        },
+        {
+          "index": 4,
+          "chunk_id": "582b9418-5465-4fe1-8103-014abd0358a1",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        },
+        {
+          "index": 5,
+          "chunk_id": "817d9270-cdb3-4e51-9ffa-5b9cebee6fea",
+          "source_id": "local:rag",
+          "title": "rag"
+        }
+      ],
+      "latency_ms": 8.86,
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 1.0
+      },
+      "error": null
+    },
+    {
+      "id": "ci004",
+      "query": "What is multi-head attention?",
+      "answer": "Based on the retrieved sources, here is an answer to: What is multi-head attention?\n- Scaled dot-product attention is the core primitive of the transformer architecture. [1]\n- We present hybrid retrieval with bm25 and dense vectors. [2]\n- We demonstrate that attention mechanisms in transformer models works as described. [3]\n- We present attention mechanisms in transformer models. [4]\n- Retrieval Augmented Generation for Knowledge Grounding [5]",
+      "citations": [
+        {
+          "index": 1,
+          "chunk_id": "ee9b82a4-84f5-444f-8e6a-a08a75682bb3",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 2,
+          "chunk_id": "582b9418-5465-4fe1-8103-014abd0358a1",
+          "source_id": "local:hybrid_retrieval",
+          "title": "hybrid retrieval"
+        },
+        {
+          "index": 3,
+          "chunk_id": "0e88f71e-8b86-40d1-b415-7e05be66044c",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 4,
+          "chunk_id": "0f14936f-6704-490e-bbfc-6becd6ad9bfd",
+          "source_id": "local:attention",
+          "title": "attention"
+        },
+        {
+          "index": 5,
+          "chunk_id": "d1e0174e-a8ed-4a06-8f02-2ee2bb0ab39b",
+          "source_id": "local:rag",
+          "title": "rag"
+        }
+      ],
+      "latency_ms": 7.27,
+      "scores": {
+        "faithfulness": 0.6,
+        "answer_relevancy": 1.0
+      },
+      "error": null
+    }
+  ]
+}

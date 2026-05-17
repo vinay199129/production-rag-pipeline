@@ -340,3 +340,45 @@
   with `UnicodeEncodeError` mid-print. Plain ASCII (`->`, `^`,
   `v`, `=`) renders identically everywhere, and CI logs don't
   benefit from typographic flair. Keep the wire format boring.
+
+
+## Phase 9.10 - CI/CD with eval-regression gate
+
+- **Service containers > docker-compose for CI.** GitHub Actions
+  exposes `services:` blocks that boot Postgres + Redis with health
+  checks before the steps run. That's simpler and faster than booting
+  `docker compose` from inside a step, and the same env vars
+  (`POSTGRES_HOST=localhost`, `REDIS_HOST=localhost`) work
+  identically to the local dev flow.
+- **Determinism is bought by pinning every fake.** The eval job uses
+  `USE_FAKE_EMBEDDINGS`, `USE_FAKE_SUMMARIZER`, `USE_FAKE_REWRITER`,
+  `USE_FAKE_RERANKER`, `USE_FAKE_SYNTHESIZER`, `USE_FAKE_RAGAS`,
+  and `ANSWER_CACHE_ENABLED=false` plus a fixed seed corpus.
+  With those constraints the per-question `faithfulness` and
+  `answer_relevancy` scores are byte-identical across runs.
+  Latency is not - so the latency threshold is 5.0 (500%) in CI.
+- **Ship the baseline as JSON; don't generate it on the fly.** The
+  baseline `evals/baselines/ci-snapshot.json` is committed to git.
+  Regeneration is a one-liner (`scripts.ci_seed_and_eval`) gated
+  behind a manual workflow. This means a CI run produces a single
+  diffable artifact (the candidate snapshot), and `main` always
+  has a reproducible reference point.
+- **Latency thresholds need 5x headroom on shared runners.** A first
+  pass used the regression check's default 20%. GitHub-hosted runners
+  fluctuate 2-3x easily under load, so the eval job sets
+  `--latency-threshold 5.0`. Quality threshold stays at 0.05 so
+  any real metric regression still fails the build.
+- **Lazy-import + `B008` ignores apply to `scripts/` too.** The
+  CI helper is a Typer CLI that defers heavy imports (`src.ingestion`,
+  `evals.*`) until inside the command. Added `scripts/**/*.py` to
+  the same per-file ignore list as `evals/`.
+- **`fitz` has no stubs.** PyMuPDF ships no `py.typed` marker so
+  mypy strict fails with `import-untyped` on every `import fitz`.
+  Added it to the `ignore_missing_imports` overrides in pyproject.
+- **Deploy workflow is gated behind a repo variable, not a branch
+  trigger.** `deploy.yml` runs on every push to `main` but the
+  job body is wrapped in
+  `if: ${{ vars.FLY_DEPLOY_ENABLED == 'true' }}`. Phase 9.11
+  flips that variable; until then the deploy workflow always
+  succeeds with no resources changed, which keeps the GitHub UI green
+  without provisioning Fly.io prematurely.

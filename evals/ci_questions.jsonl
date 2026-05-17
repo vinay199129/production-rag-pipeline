@@ -1,0 +1,4 @@
+{"id": "ci001", "query": "What is scaled dot-product attention?", "reference_contexts": ["scaled dot-product attention transformer architecture softmax query key value"]}
+{"id": "ci002", "query": "How does retrieval augmented generation reduce hallucinations?", "reference_contexts": ["retrieval augmented generation grounds outputs in retrieved citations"]}
+{"id": "ci003", "query": "Why combine BM25 with dense vector retrieval?", "reference_contexts": ["BM25 lexical matches dense vectors capture paraphrase synonym relationships"]}
+{"id": "ci004", "query": "What is multi-head attention?", "reference_contexts": ["multi-head attention runs parallel projections different representation subspaces"]}

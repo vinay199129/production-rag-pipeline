@@ -344,7 +344,7 @@ one-line change that the regression check picks up for free.
 ```bash
 uv sync --all-extras --dev      # installs runtime + dev deps
 uv run ruff check .             # lint
-uv run mypy src                 # types (strict)
+uv run mypy src frontend evals  # types (strict)
 uv run pytest                   # tests
 uv run uvicorn src.api.main:app --reload   # run API outside docker
 ```
@@ -354,6 +354,37 @@ Pre-commit hooks (ruff, mypy, commitlint) install via:
 ```bash
 uv run pre-commit install --install-hooks
 ```
+
+---
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs four jobs on every push and PR to `main`:
+
+| Job | What it checks |
+|---|---|
+| **lint + type + unit** | ruff lint, ruff format, mypy `--strict` over `src/`, `frontend/`, `evals/`, full unit test suite |
+| **integration tests** | Boots Postgres + Redis service containers, runs `pytest tests/integration -m integration` with `RUN_INTEGRATION=1` |
+| **eval regression** | Seeds a deterministic fixture corpus (`evals/seed_corpus.py`), ingests it, runs `evals/run_eval.py` against `evals/ci_questions.jsonl` with the fake scorer, then `evals/regression_check.py` compares the snapshot to `evals/baselines/ci-snapshot.json` (quality threshold 0.05, latency threshold 5.0× for runner noise). The candidate snapshot is uploaded as a workflow artifact for easy inspection. |
+| **docker build** | `docker buildx` builds the API image with GHA cache |
+
+The integration + eval jobs run in parallel after lint/type/unit passes.
+A regression in any quality metric > 0.05 in the eval job fails the build.
+
+### Regenerating the baseline
+
+```bash
+docker compose up -d postgres redis
+POSTGRES_HOST=localhost REDIS_HOST=localhost \
+  uv run python -m scripts.ci_seed_and_eval \
+    --out evals/baselines/ci-snapshot.json
+docker compose down
+git add evals/baselines/ci-snapshot.json && git commit -m "chore(evals): refresh CI baseline"
+```
+
+`.github/workflows/deploy.yml` is wired but gated behind the
+`FLY_DEPLOY_ENABLED` repo variable; Phase 9.11 will provision Fly.io and
+flip the switch.
 
 ---
 
@@ -391,7 +422,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.7  | ✅ done | Langfuse instrumentation + RAGAS scorer |
 | 9.8  | ✅ done | Streamlit frontend |
 | 9.9  | ✅ done | Eval suite (golden + synthetic) |
-| 9.10 | ⬜ | CI/CD with eval-regression gate |
+| 9.10 | ✅ done | CI/CD with eval-regression gate |
 | 9.11 | ⬜ | Fly.io deploy |
 | 9.12 | ⬜ | README polish + lessons learned |
 
