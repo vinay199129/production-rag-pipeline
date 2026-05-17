@@ -4,9 +4,48 @@
 
 [![ci](https://github.com/vbhadauria/production-rag-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/vbhadauria/production-rag-pipeline/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.12-blue.svg)
+![tests](https://img.shields.io/badge/tests-176%20unit%20%2B%2014%20integration-brightgreen.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
 
+> _Demo GIF placeholder — `docs/media/demo.gif` shows the Streamlit chat
+> streaming tokens with live citations. The frontend is in
+> [`frontend/`](frontend/) and works against any running API instance._
+
 ---
+
+## Run it in 3 commands
+
+```bash
+git clone https://github.com/vbhadauria/production-rag-pipeline && cd production-rag-pipeline
+cp .env.example .env                  # fill in ANTHROPIC_API_KEY + VOYAGE_API_KEY + COHERE_API_KEY
+docker compose up --build             # api + postgres + redis + langfuse
+```
+
+Then `curl http://localhost:8000/health` to confirm liveness, ingest a
+small corpus with `uv run rag-ingest run --from-arxiv --max-docs 25`,
+and open <http://localhost:8000/docs> for the FastAPI Swagger UI or
+<http://localhost:3000> for self-hosted Langfuse.
+
+> Want to try it without paid API keys? Set
+> `USE_FAKE_EMBEDDINGS=true USE_FAKE_SUMMARIZER=true
+> USE_FAKE_SYNTHESIZER=true USE_FAKE_RERANKER=true USE_FAKE_REWRITER=true`
+> in `.env` and the whole pipeline runs hermetically with deterministic
+> fakes.
+
+---
+
+## At a glance
+
+| | |
+|---|---|
+| **Stack** | FastAPI (SSE) · Streamlit · Postgres + pgvector + tsvector · Redis · Langfuse · Fly.io |
+| **Retrieval** | Hybrid BM25 + dense (Voyage 3) → RRF (`k=60`) → Cohere Rerank 3.5 |
+| **Generation** | Claude Sonnet 4.5 with citation post-processing (hallucinated cites stripped server-side) |
+| **Caching** | Semantic answer cache in Redis (cosine ≥ 0.95) — ~8000× cost cut on cache hits |
+| **Observability** | Self-hosted Langfuse + offline RAGAS scorer (`faithfulness` written back per trace) |
+| **CI quality gate** | 176 unit tests · 14 integration tests · eval-regression on a 4-question golden set blocks PRs |
+| **Cost (cold query)** | ~$0.016 — see [`docs/cost-breakdown.md`](docs/cost-breakdown.md) |
+| **Cost (idle infra)** | ~$20/mo on Fly.io — see [`docs/deployment.md`](docs/deployment.md) |
 
 ## Why this repo
 
@@ -16,6 +55,11 @@
 - **Postgres-only storage** — `pgvector` + `tsvector`; no separate vector DB.
 - **Streaming with citation post-processing** — hallucinated citations are stripped server-side.
 - **One-command local boot** — `docker compose up` brings up the full stack.
+
+Detailed write-ups: [`docs/architecture.md`](docs/architecture.md) ·
+[`docs/cost-breakdown.md`](docs/cost-breakdown.md) ·
+[`docs/deployment.md`](docs/deployment.md) ·
+[`docs/lessons-learned.md`](docs/lessons-learned.md).
 
 ---
 
@@ -38,23 +82,12 @@ A detailed write-up lives in [`docs/architecture.md`](docs/architecture.md).
 
 ---
 
-## Quickstart (local, ~5 min)
+## Operating the schema
 
-> Requires Docker + Docker Compose. Python only needed for local development outside containers.
-
-```bash
-git clone https://github.com/vbhadauria/production-rag-pipeline
-cd production-rag-pipeline
-cp .env.example .env                      # fill in API keys (Anthropic, Voyage, Cohere)
-docker compose up --build                 # api, postgres, redis, langfuse
-# Open http://localhost:8000/docs         # FastAPI Swagger
-# Open http://localhost:3000              # Langfuse (self-hosted)
-```
-
-Phase 9.2+ adds the `rag-ingest` CLI to pull and index papers. As of Phase 9.2
-the stack exposes `/health`, `/ready` (which actually pings Postgres + Redis),
-auto-applies SQL migrations on startup in non-prod environments, and ships an
-offline-capable ingestion pipeline. Operate the schema manually with:
+The stack exposes `/health` (process liveness) and `/ready` (which pings
+Postgres + Redis), auto-applies SQL migrations on startup in non-prod
+environments, and ships an offline-capable ingestion pipeline. Operate
+the schema manually with:
 
 ```bash
 uv run rag-migrate status    # show applied + pending migrations
@@ -452,7 +485,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.9  | ✅ done | Eval suite (golden + synthetic) |
 | 9.10 | ✅ done | CI/CD with eval-regression gate |
 | 9.11 | ✅ done | Fly.io deploy |
-| 9.12 | ⬜ | README polish + lessons learned |
+| 9.12 | ✅ done | README polish + lessons learned |
 
 See [`PLAN.md`](PLAN.md) for the full plan.
 

@@ -430,3 +430,84 @@
   UI - no commit, no PR, just a click. The smoke test polls
   `/health` (not `/healthz`, which we never defined) for up to
   2.5 minutes to catch the cold-start case.
+
+
+## Phase 9.12 - Polish and retrospective
+
+The final phase landed nothing new functionally. It split into three
+documentation efforts plus a retrospective entry.
+
+What I learned from the polish pass itself:
+
+- README hero is real estate. The first commit had a perfectly good
+  README but readers had to scroll three screens before they hit a
+  command they could run. The polished version puts `Run it in 3
+  commands` and an at-a-glance table inside the first viewport.
+  Everything below that is reference, not pitch.
+- **docs/architecture.md was overdue.** A placeholder file with a
+  bullet list of topics had been sitting in the repo since Phase 9.0.
+  When I sat down to write the real document I realised every section
+  could open with a literal one-sentence `Decision.` line and then
+  explain `Why`. That format kept me honest - if I could not state
+  the decision in one line I did not actually understand why I built
+  it that way.
+- **docs/cost-breakdown.md mattered more than I expected.** Working
+  out the per-query math (~\.016 cold, ~\.000002 warm) made the
+  semantic answer cache feel like the highest-leverage thing in the
+  whole project from a unit-economics angle. The ranked list of
+  cost-attack targets (synthesis input tokens > rerank > output
+  tokens > cache aggressively > switch model) is now actionable
+  guidance rather than vibes.
+
+What I would change next time:
+
+- **Start with the eval suite, not finish with it.** Phase 9.9 came
+  ninth out of twelve. Every prior phase made retrieval and synthesis
+  decisions whose quality I could not measure. Building the golden
+  set and the regression check first would have made phases 9.2-9.7
+  feel less like gut-feel engineering.
+- **Wire deploy.yml in Phase 9.0, not 9.10.** A no-op deploy workflow
+  (skip on missing secrets) is one file and gives every PR a green
+  `deploy` check from day one. Phase 9.10 had to add it as a
+  scaffold and Phase 9.11 had to flip it on; doing it once at the
+  start would have removed a context switch.
+- **Per-phase verification scripts would have saved hours.** The
+  `ruff check . && ruff format . && mypy src frontend evals &&
+  pytest tests/unit && (docker compose up; pytest tests/integration;
+  docker compose down)` sequence ran at the end of every phase. A
+  single `scripts/verify.ps1` (and its bash twin) would have made
+  the gates one command rather than a tabbed-out checklist.
+- **More automation in commit message generation.** Every phase
+  ended with a hand-written conventional-commits message of 30-60
+  lines. The `conventional-commit` skill exists; wiring it in
+  during Phase 9.0 would have saved meaningful time. Locked in for
+  the next portfolio repo.
+
+What turned out better than expected:
+
+- **Postgres-only storage.** Carrying BM25, dense, documents, runs,
+  and migrations through a single transactional surface paid off
+  every time I needed to re-ingest a document or recover from a
+  failed run. The pgvector + tsvector combination has zero
+  operational drift versus the docker-compose dev environment.
+- **FakeFaithfulnessScorer + USE_FAKE_RAGAS.** Token-overlap is a
+  terrible production metric but a great CI signal - it is
+  deterministic, fast, and proportional enough to real faithfulness
+  that a 5% regression on it usually does mean a 5% regression on
+  the real thing. The split (real RAGAS for production, fake for
+  CI) is the pattern I will reach for in every future eval pipeline.
+- **release_command for migrations.** Putting migrations in Fly's
+  release_command (rather than the app's startup lifespan in
+  production) eliminated a class of bugs I have hit before:
+  multi-machine startups racing on schema changes. Production must
+  refuse to mutate schema on app boot, full stop.
+
+Numbers at handoff:
+
+- 12 phases, all green.
+- ~54 source files (src/ + frontend/ + evals/ + scripts/).
+- 176 unit tests, 14 integration tests, 4 CI eval questions.
+- 5 docs: architecture.md, cost-breakdown.md, deployment.md, lessons-learned.md, plus the README.
+- ~$0.016 / cold query, ~$0.000002 / warm query, ~$20/mo idle.
+
+This is the end of Phase 9 for production-rag-pipeline.
