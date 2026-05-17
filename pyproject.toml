@@ -127,6 +127,8 @@ ignore = [
 "src/retrieval/query_rewriter.py" = ["PLC0415"]
 "src/retrieval/reranker.py" = ["PLC0415"]
 "src/synthesis/stream.py" = ["PLC0415"]
+"src/observability/ragas_scorer.py" = ["PLC0415"]
+"src/observability/langfuse_client.py" = ["PLC0415", "PLW0603"]
 
 [tool.ruff.format]
 quote-style = "double"

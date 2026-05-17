@@ -174,3 +174,62 @@
   end *without* awaiting `aclose()` (the loop is already on its way out).
   Same hazard applies to any module-level async client — pool it
   per-test or reset before each test.
+
+## Phase 9.7 — Observability (Langfuse instrumentation + RAGAS scorer)
+
+- **A thin facade is worth the boilerplate.** Every call site goes
+  through src.observability.langfuse_client — never imports
+  `langfuse` directly. That gives one place to (a) handle a missing
+  SDK / missing keys / network failure with `try` → no-op, (b) swap
+  the SDK out for a `MagicMock` in integration tests, and (c)
+  centralise the choice of `as_type` strings (`chain` /
+  `retriever` / `generation` /...). Hot paths now read
+  `with obs.observe("retrieve", as_type="retriever") as span: ...`
+  which is hard to misuse and trivial to remove if we ever switch
+  vendors.
+- **OTEL context propagates across `await` for free.** Langfuse SDK
+  v4 uses OpenTelemetry under the hood, so
+  `start_as_current_observation` is a *sync* context manager that
+  still parents correctly when child spans are opened from deep inside
+  an async generator (`event_stream` in the chat route). No
+  `contextvars` plumbing, no manual `trace_id` passing — the parent
+  `chat` span sees `rewrite` / `retrieve` / `synthesize` as
+  children automatically. Tested with a `MagicMock` SDK that records
+  span names in order.
+- **Fail-open every single call.** A telemetry outage must never take
+  down the API. The facade wraps every SDK call in
+  `try / except Exception` + `log.exception` and returns
+  `_NoopSpan` whenever the client is `None`. The unit suite covers
+  the disabled path, the init-failure path, *and* the live path with a
+  mock client so all three branches stay honest.
+- **Score the cache hit, score everything.** The chat route emits
+  `score_current_trace("cache_hit", value=0|1)` per request, so cache
+  effectiveness shows up on the same dashboard as latency and token
+  cost. The offline RAGAS scorer adds `faithfulness` on a delay —
+  separating the cheap-and-online dimensions (latency, cache, cost)
+  from the expensive-and-offline ones (LLM-graded faithfulness) keeps
+  the hot path fast.
+- **Inline vs. offline evaluation is a real architectural choice.**
+  Running RAGAS during `/chat` would double the latency and triple
+  the cost. Instead, `src/observability/ragas_scorer.py` is a Typer
+  CLI that pulls the last *N* traces from Langfuse, scores them in
+  batch via `ragas.evaluate`, and writes the score back through
+  `client.create_score`. It is the kind of job a nightly cron or a
+  Fly machine on a schedule should run — not a per-request hook.
+- **Deferred heavy imports keep unit tests fast.** `ragas` pulls in
+  `langchain`, `langchain_core`, `datasets`, etc. — several
+  hundred milliseconds of import time. `RagasFaithfulnessScorer`
+  imports them inside `score()` instead of at module top level, so
+  the unit tests that only exercise `FakeFaithfulnessScorer` import
+  in tens of milliseconds. Same trick already used in
+  `query_rewriter.py` and `reranker.py` for `anthropic` /
+  `cohere`; standardise on it.
+- **SDK / server version skew is a known hazard.** The
+  `docker-compose.yml` pins `langfuse/langfuse:2` but the installed
+  Python client is `langfuse==4.6.1`. The v4 client talks to the v2
+  server via the stable public HTTP API — fine for now — but a future
+  bump on either side could break `client.api.trace.list(...)` shape.
+  Mitigation: the integration test uses a mock client (no real server
+  required), and the RAGAS scorer treats every field as optional in
+  `_trace_to_sample` so a schema drift degrades to "skip this
+  trace" rather than a crash.

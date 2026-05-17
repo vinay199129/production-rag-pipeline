@@ -200,7 +200,51 @@ re-running retrieval and synthesis. On each `/chat` request the route:
 
 Toggle the cache off with `ANSWER_CACHE_ENABLED=false`. Hit/miss/store
 counters are exposed in-process via `src.cache.get_cache_stats()` and
-will be wired to Langfuse in Phase 9.7.
+emitted as Langfuse scores on every `/chat` trace (see below).
+
+---
+
+## Observability
+
+Phase 9.7 instruments the API end-to-end via a thin
+[`src/observability/langfuse_client.py`](src/observability/langfuse_client.py)
+facade and an offline [`ragas_scorer`](src/observability/ragas_scorer.py)
+worker.
+
+* **Tracing.** Every `/chat` request opens a `chat` (chain) trace whose
+  children are `cache.lookup`, `rewrite`, `retrieve` (retriever),
+  `fuse`, `rerank`, and `synthesize` (generation). Spans are created
+  with `langfuse.start_as_current_observation(...)`, which uses OTEL
+  context — so the parent/child structure stitches itself together
+  across `await` boundaries with no manual plumbing.
+* **Fail-open.** The facade returns a `_NoopSpan` when keys are missing
+  or Langfuse raises, and every SDK call is wrapped in `try/except`.
+  The API never fails because tracing failed.
+* **Scores on the trace.** `cache_hit` is recorded per request (0/1).
+  An offline scorer (`uv run python -m src.observability.ragas_scorer`)
+  walks recent traces, computes RAGAS `faithfulness` on the
+  `(query, retrieved chunks, answer)` triple, and writes the score
+  back to Langfuse via `create_score`. Set `USE_FAKE_RAGAS=true` to
+  use a deterministic token-overlap heuristic instead of the
+  LLM-backed metric — handy for CI and demos.
+
+```bash
+# Bring up Langfuse + Postgres companion (already in docker-compose.yml):
+docker compose up -d langfuse langfuse-db
+
+# Wire keys in .env:
+LANGFUSE_PUBLIC_KEY=pk-...
+LANGFUSE_SECRET_KEY=sk-...
+LANGFUSE_HOST=http://localhost:3001
+OBSERVABILITY_ENABLED=true
+
+# Run the offline scorer (uses fake metric unless an LLM key is set):
+USE_FAKE_RAGAS=true uv run python -m src.observability.ragas_scorer \
+    --lookback-minutes 60 --limit 25
+```
+
+Disable everything with `OBSERVABILITY_ENABLED=false` — the facade
+short-circuits to no-ops on import.
 
 ---
 
@@ -253,7 +297,7 @@ docs/              # architecture, lessons-learned, cost breakdown
 | 9.4  | ✅ done | Streaming synthesis with citations |
 | 9.5  | ✅ done | FastAPI `/chat` SSE endpoint + auth + rate limit |
 | 9.6  | ✅ done | Semantic answer cache |
-| 9.7  | ⬜ | Langfuse instrumentation + RAGAS scorer |
+| 9.7  | ✅ done | Langfuse instrumentation + RAGAS scorer |
 | 9.8  | ⬜ | Streamlit frontend |
 | 9.9  | ⬜ | Eval suite (golden + synthetic) |
 | 9.10 | ⬜ | CI/CD with eval-regression gate |

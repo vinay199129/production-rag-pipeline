@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     langfuse_public_key: SecretStr = SecretStr("")
     langfuse_secret_key: SecretStr = SecretStr("")
     langfuse_host: str = "http://langfuse:3000"
+    observability_enabled: bool = True
+    use_fake_ragas: bool = False
+    ragas_scorer_limit: int = 25
+    ragas_scorer_lookback_minutes: int = 60
 
     # --- Ingestion -----------------------------------------------------------
     corpus_name: str = "arxiv-cs.CL"
