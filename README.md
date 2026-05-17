@@ -52,7 +52,15 @@ docker compose up --build                 # api, postgres, redis, langfuse
 ```
 
 Phase 9.2+ will add a `make seed` / `rag-ingest` command that downloads + ingests
-the arxiv-cs.CL corpus. For now the bootstrap stack only exposes `/health`.
+the arxiv-cs.CL corpus. As of Phase 9.1 the stack exposes `/health`, `/ready`
+(which actually pings Postgres + Redis), and auto-applies SQL migrations on
+startup in non-prod environments. Operate the schema manually with:
+
+```bash
+uv run rag-migrate status    # show applied + pending migrations
+uv run rag-migrate up        # apply pending migrations
+bash scripts/reset_db.sh     # drop + recreate db, then migrate (local only)
+```
 
 ---
 
@@ -98,8 +106,8 @@ docs/              # architecture, lessons-learned, cost breakdown
 
 | Phase | Status | What |
 |---|---|---|
-| 9.0  | ✅ in progress | Repo bootstrap, compose skeleton, CI scaffold |
-| 9.1  | ⬜ | Storage layer (pgvector, migrations, settings) |
+| 9.0  | ✅ done | Repo bootstrap, compose skeleton, CI scaffold |
+| 9.1  | ✅ done | Storage layer (pgvector, migrations, settings) |
 | 9.2  | ⬜ | Ingestion pipeline (download → chunk → embed) |
 | 9.3  | ⬜ | Hybrid retrieval + reranking |
 | 9.4  | ⬜ | Streaming synthesis with citations |

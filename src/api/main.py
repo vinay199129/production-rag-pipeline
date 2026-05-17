@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -10,16 +11,36 @@ from fastapi import FastAPI
 from src import __version__
 from src.api.routes import health
 from src.settings import get_settings
+from src.storage import close_pool, close_redis
+from src.storage.migrations import apply_pending
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+log = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Application lifespan: place to wire up DB pools, Redis, Langfuse, etc."""
-    # Phase 9.0 stub: no resources yet.
-    yield
+    """Application lifespan: auto-apply migrations in non-prod, manage clients."""
+    settings = get_settings()
+    if settings.app_env != "production":
+        try:
+            applied = await apply_pending()
+            if applied:
+                log.info(
+                    "Auto-applied %d migration(s) on startup: %s",
+                    len(applied),
+                    ", ".join(m.version for m in applied),
+                )
+        except Exception:
+            # Don't crash the API if migrations fail at boot — surface via /ready.
+            log.exception("startup migration apply failed")
+    try:
+        yield
+    finally:
+        await close_pool()
+        await close_redis()
 
 
 def create_app() -> FastAPI:
