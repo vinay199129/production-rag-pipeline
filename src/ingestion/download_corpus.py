@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ARXIV_CATEGORY = "cs.CL"
-USER_AGENT = "production-rag-pipeline/0.1 (+https://github.com/vbhadauria/production-rag-pipeline)"
+USER_AGENT = "production-rag-pipeline/0.1 (+https://github.com/vinay199129/production-rag-pipeline)"
 
 
 def _normalize_arxiv_id(entry_id: str) -> str:

@@ -2,7 +2,7 @@
 
 > Production hybrid RAG over ~500 arxiv-cs.CL papers, with contextual chunking, hybrid retrieval, reranking, streaming citations, self-hosted observability, and **eval-regression blocking CI**.
 
-[![ci](https://github.com/vbhadauria/production-rag-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/vbhadauria/production-rag-pipeline/actions/workflows/ci.yml)
+[![ci](https://github.com/vinay199129/production-rag-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/vinay199129/production-rag-pipeline/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.12-blue.svg)
 ![tests](https://img.shields.io/badge/tests-176%20unit%20%2B%2014%20integration-brightgreen.svg)
 ![license](https://img.shields.io/badge/license-MIT-green.svg)
@@ -16,7 +16,7 @@
 ## Run it in 3 commands
 
 ```bash
-git clone https://github.com/vbhadauria/production-rag-pipeline && cd production-rag-pipeline
+git clone https://github.com/vinay199129/production-rag-pipeline && cd production-rag-pipeline
 cp .env.example .env                  # fill in ANTHROPIC_API_KEY + VOYAGE_API_KEY + COHERE_API_KEY
 docker compose up --build             # api + postgres + redis + langfuse
 ```
@@ -499,5 +499,5 @@ MIT — see [`LICENSE`](LICENSE).
 
 ## Related repos
 
-- [`agentic-ai-engineering`](https://github.com/vbhadauria/agentic-ai-engineering) — learning-first monorepo (hub)
-- [`multi-agent-research-system`](https://github.com/vbhadauria/multi-agent-research-system) — LangGraph + HITL + MCP deep-dive
+- [`agentic-ai-engineering`](https://github.com/vinay199129/agentic-ai-engineering) — learning-first monorepo (hub)
+- [`multi-agent-research-system`](https://github.com/vinay199129/multi-agent-research-system) — LangGraph + HITL + MCP deep-dive

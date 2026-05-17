@@ -11,36 +11,35 @@ worse.
 
 ```mermaid
 flowchart TB
-    subgraph Client
-        UI[Streamlit chat UI]
+    UI["Streamlit chat UI"]
+    subgraph API["FastAPI app"]
+        direction TB
+        AUTH["X-API-Key auth<br/>+ token-bucket rate limit"]
+        CACHE["Semantic answer cache<br/>cosine &ge; 0.95"]
+        RW["Query rewriter<br/>HyDE + decomposition"]
+        H["Hybrid retrieve<br/>BM25 + dense, RRF k=60"]
+        RR["Cohere Rerank 3.5"]
+        SY["Streaming synthesis<br/>+ citation post-fx"]
     end
-    subgraph API[FastAPI app]
-        AUTH[X-API-Key auth<br/>+ token-bucket rate limit]
-        CACHE[Semantic answer cache<br/>cosine >= 0.95]
-        RW[Query rewriter<br/>HyDE + decomposition]
-        H[Hybrid retrieve<br/>BM25 + dense -> RRF k=60]
-        RR[Cohere Rerank 3.5]
-        SY[Streaming synthesis<br/>+ citation post-fx]
-    end
-    subgraph Storage
-        PG[(Postgres + pgvector<br/>+ tsvector)]
-        RD[(Redis<br/>answer cache)]
-    end
-    subgraph Observability
-        LF[(Langfuse self-hosted)]
-        RAGAS[RAGAS offline scorer]
-    end
-    UI -- SSE --> AUTH
+    PG[("Postgres + pgvector<br/>+ tsvector")]
+    RD[("Redis<br/>answer cache")]
+    LF[("Langfuse self-hosted")]
+    RAGAS["RAGAS offline scorer"]
+
+    UI -->|SSE request| AUTH
     AUTH --> CACHE
-    CACHE -- hit --> SY
-    CACHE -- miss --> RW
+    CACHE -->|hit| SY
+    CACHE -->|miss| RW
     RW --> H
-    H --> RR --> SY
-    H <--> PG
-    CACHE <--> RD
-    SY -. trace .-> LF
-    LF <-. score .- RAGAS
-    SY -- SSE token / citation / done --> UI
+    H --> RR
+    RR --> SY
+    H --> PG
+    PG --> H
+    CACHE --> RD
+    RD --> CACHE
+    SY -.->|trace| LF
+    RAGAS -.->|score| LF
+    SY -->|SSE token / citation / done| UI
 ```
 
 Solid arrows are the live request path. Dashed arrows are
